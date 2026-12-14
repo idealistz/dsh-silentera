@@ -21,7 +21,7 @@ function jwt() {
   return body + '.' + signature
 }
 
-const H = { Authorization: 'Bearer ' + jwt(), Accept: 'application/vnd.github+json', 'User-Agent': .dshdeck-probe', 'X-GitHub-Api-Version': '2022-11-28' }
+const H = { Authorization: 'Bearer ' + jwt(), Accept: 'application/vnd.github+json', 'User-Agent': 'dshdeck-probe', 'X-GitHub-Api-Version': '2022-11-28' }
 
 async function api(path, init = {}) {
   const response = await fetch('https://api.github.com' + path, { ...init, headers: { ...H, ...(init.headers ?? {}) } })

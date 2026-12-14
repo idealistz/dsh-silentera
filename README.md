@@ -1,5 +1,7 @@
 # DSHDeck
 
+> 静默纪元科技（SilentEra）出品 · 独立桌面壳，复用官方 `@deepseek-ai/dsh` 插件化内核。
+
 一款**独立桌面壳**：复用官方 `@deepseek-ai/dsh` 插件化内核，外壳（窗口、IPC、宿主监护、profile、更新、分发）全部自研。
 
 ## 定位
