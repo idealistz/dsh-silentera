@@ -9,6 +9,7 @@ export const IPC = {
   capabilities: 'deck:capabilities',
   setCapability: 'deck:set-capability',
   setPresetCapability: 'deck:set-preset-capability',
+  installPlugin: 'deck:install-plugin',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -67,6 +68,13 @@ export interface CapabilitySnapshot {
   error: string | null
 }
 
+export interface InstallResult {
+  ok: boolean
+  spec: string
+  rolledBack: boolean
+  lines: string[]
+}
+
 export interface DeckBridge {
   getState(): Promise<HostState>
   onState(listener: (state: HostState) => void): () => void
@@ -77,4 +85,5 @@ export interface DeckBridge {
   capabilities(): Promise<CapabilitySnapshot>
   setCapability(id: string, disabled: boolean): Promise<CapabilitySnapshot>
   setPresetCapability(preset: string, pluginId: string, disabled: boolean): Promise<CapabilitySnapshot>
+  installPlugin(spec: string): Promise<InstallResult>
 }

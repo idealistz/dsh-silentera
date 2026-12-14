@@ -9,10 +9,11 @@ import { resolveDataRoot } from './data-root'
 import { HostSupervisor } from './host-supervisor'
 import { log, openLogger } from './logger'
 import { assertProfileName, ensureShellPatch, listProfiles } from './profiles'
+import { installBundle } from './install-transaction'
 import { describePlugins } from './plugins'
 import { readSettings, writeSettings } from './settings'
 import { IPC } from '../shared/ipc'
-import type { CapabilitySnapshot, HostState, ProfilesSnapshot } from '../shared/ipc'
+import type { CapabilitySnapshot, HostState, InstallResult, ProfilesSnapshot } from '../shared/ipc'
 
 const DEFAULT_PROFILE = (process.env['SILENTERA_PROFILE'] ?? 'deck').trim()
 const TEMPLATE = (process.env['SILENTERA_TEMPLATE'] ?? 'web').trim() || null
@@ -206,6 +207,25 @@ function registerIpc(): void {
     startHost(name)
     return profilesSnapshot()
   })
+  ipcMain.handle(IPC.installPlugin, async (event, spec: unknown): Promise<InstallResult> => {
+    assertTrusted(event)
+    if (typeof spec !== 'string' || spec.trim().length === 0 || /\s/u.test(spec)) throw new Error('invalid package spec')
+    const pnpmPath = resolvePnpm()
+    log('install', 'install ' + spec + ' via ' + pnpmPath)
+    const result = await installBundle({
+      dataRoot,
+      profile: currentProfile,
+      spec: spec.trim(),
+      pnpmPath,
+      verify: async () => {
+        const dumped = await dumpConfig({ binPath, dataRoot, profile: currentProfile, template: TEMPLATE, patchPaths: patchPaths() })
+        const entries = parseEntries(dumped.text).length
+        return { ok: entries > 0, detail: 'entries=' + entries + ' in ' + dumped.ms + ' ms' }
+      },
+    })
+    if (result.ok) startHost(currentProfile)
+    return result
+  })
   ipcMain.handle(IPC.capabilities, async (event): Promise<CapabilitySnapshot> => {
     assertTrusted(event)
     return capabilitySnapshot()
@@ -231,6 +251,15 @@ function registerIpc(): void {
     startHost(currentProfile)
     return capabilitySnapshot()
   })
+}
+
+/** pnpm ships with the official runtime; the shell never assumes a global one. */
+function resolvePnpm(): string {
+  const override = process.env['SILENTERA_PNPM']?.trim()
+  if (override !== undefined && override.length > 0 && existsSync(override)) return override
+  const candidate = join(process.env['USERPROFILE'] ?? '', '.dsh', 'dsh-runtimes', 'dsh-next-primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
+  if (existsSync(candidate)) return candidate
+  return 'pnpm'
 }
 
 function resolveHostBin(): string {

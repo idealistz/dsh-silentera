@@ -41,6 +41,14 @@
   <h2>宿主平面条目（可开关）<span class="muted" id="cap-summary"></span></h2>
   <div id="capabilities" class="scroller"></div>
 
+  <h2>安装插件（事务化：失败自动回滚）</h2>
+  <div style="display:flex;gap:8px;margin-top:6px">
+    <input id="spec" placeholder="包名@版本，例如 @deepseek-ai/dsh-experimental-plugin-market-bundle@0.3.0-rc.1"
+      style="flex:1;padding:5px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb" />
+    <button id="install">安装</button>
+  </div>
+  <div id="install-log" class="muted" style="margin-top:8px;white-space:pre-wrap"></div>
+
   <div id="status">正在连接内核宿主…</div>
   <div style="margin-top:12px;display:flex;gap:8px">
     <button id="reload-caps">加载能力清单</button>
@@ -175,6 +183,15 @@
     document.getElementById('reload-caps').addEventListener('click', async () => {
       statusEl.textContent = '正在读取官方合成配置…'
       renderCapabilities(await window.deck.capabilities())
+    })
+    document.getElementById('install').addEventListener('click', async () => {
+      const spec = document.getElementById('spec').value.trim()
+      const out = document.getElementById('install-log')
+      if (!spec) { out.textContent = '请输入包名'; return }
+      out.textContent = '正在安装 ' + spec + ' …（失败会自动回滚）'
+      const result = await window.deck.installPlugin(spec)
+      out.textContent = (result.ok ? '✓ 安装成功并可回滚：' : '✗ 安装失败，已回滚：') + '\n' + result.lines.join('\n')
+      if (result.ok) renderCapabilities(await window.deck.capabilities())
     })
     document.getElementById('restart').addEventListener('click', () => window.deck.restart())
     document.getElementById('quit').addEventListener('click', () => window.deck.quit())
