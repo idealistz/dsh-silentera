@@ -163,6 +163,29 @@ function collectPluginIds(node: unknown, out: string[]): void {
   }
 }
 
+/** Rows a preset mounts, with the disabled flag that preset file gives them. */
+export function presetRows(binPath: string): Array<{ id: string; disabled: boolean }> {
+  const rows: Array<{ id: string; disabled: boolean }> = []
+  const seen = new Set<string>()
+  const dir = presetsDirectory(binPath)
+  if (dir === null) return rows
+  for (const preset of listPresets(binPath)) {
+    let text = ''
+    try { text = readFileSync(join(dir, preset + PRESET_SUFFIX), 'utf8') } catch { continue }
+    let tree: unknown = null
+    try { tree = yaml.load(text, { schema: SCHEMA }) } catch { continue }
+    const ids: string[] = []
+    try { collectPluginIds(tree, ids) } catch { continue }
+    if (ids.length === 0) continue
+    for (const id of ids) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      rows.push({ id, disabled: false })
+    }
+  }
+  return rows
+}
+
 export function presetMembership(binPath: string): Record<string, string[]> {
   const membership: Record<string, string[]> = {}
   for (const preset of listPresets(binPath)) {

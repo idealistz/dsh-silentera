@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { dumpConfig, listPresets, parseEntries, presetMembership } from './capabilities'
+import { dumpConfig, listPresets, parseEntries, presetMembership, presetRows } from './capabilities'
 import { ensureCapabilityPatch, readOverrides, setOverride } from './capability-patch'
 import { resolveDataRoot } from './data-root'
 import { HostSupervisor } from './host-supervisor'
@@ -140,11 +140,17 @@ async function capabilitySnapshot(): Promise<CapabilitySnapshot> {
     const dumped = await dumpConfig({ binPath, dataRoot, profile: currentProfile, template: TEMPLATE, patchPaths: patchPaths() })
     const managed = new Set(readOverrides(dataRoot).map((entry) => entry.id))
     const membership = presetMembership(binPath)
-    const entries = parseEntries(dumped.text).map((entry) => ({
+    const host = parseEntries(dumped.text).map((entry) => ({
       ...entry,
       managed: managed.has(entry.id),
       presets: membership[entry.id] ?? [],
+      hostPlane: true,
     }))
+    const known = new Set(host.map((entry) => entry.id))
+    const inner = presetRows(binPath)
+      .filter((row) => !known.has(row.id))
+      .map((row) => ({ id: row.id, name: null, disabled: row.disabled, managed: managed.has(row.id), presets: membership[row.id] ?? [], hostPlane: false }))
+    const entries = [...host, ...inner]
     return { entries, presets: listPresets(binPath), dumpMs: dumped.ms, error: null }
   } catch (error) {
     log('capabilities', 'snapshot failed: ' + String(error))

@@ -42,6 +42,8 @@ export interface CapabilityEntry {
   managed: boolean
   /** Official presets that mount this row, when the row belongs to the agent plane. */
   presets: string[]
+  /** False for rows that exist only inside a preset (their switch is not a host-plane patch). */
+  hostPlane: boolean
 }
 
 export interface CapabilitySnapshot {
