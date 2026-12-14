@@ -114,15 +114,19 @@
       const row = document.createElement('div'); row.className = 'row'
       const name = document.createElement('span'); name.className = 'name'; name.textContent = entry.id
       const state = document.createElement('span'); state.className = 'tag ' + (entry.disabled ? 'off' : 'on'); state.textContent = entry.disabled ? '关闭' : '启用'
-      const owner = document.createElement('span'); owner.className = 'tag'; owner.textContent = entry.hostPlane ? (entry.managed ? '壳层托管' : '官方默认') : 'preset 内'
-      const button = document.createElement('button'); button.textContent = entry.hostPlane ? (entry.disabled ? '启用' : '关闭') : '随 preset'
-      if (!entry.hostPlane) button.disabled = true
-      button.addEventListener('click', async () => {
-        button.disabled = true
-        statusEl.textContent = '正在写入开关并重启宿主…'
-        renderCapabilities(await window.deck.setCapability(entry.id, !entry.disabled))
-        renderPresets()
-      })
+      const owner = document.createElement('span'); owner.className = 'tag'; owner.textContent = entry.hostPlane ? (entry.managed ? '壳层托管' : '官方默认') : ('preset: ' + entry.presets.join('/'))
+      const button = document.createElement('button')
+      if (entry.platformCondition) { button.textContent = '平台条件'; button.disabled = true }
+      else {
+        button.textContent = entry.disabled ? '启用' : '关闭'
+        button.addEventListener('click', async () => {
+          button.disabled = true
+          statusEl.textContent = '正在写入开关并重启宿主…'
+          if (entry.hostPlane) renderCapabilities(await window.deck.setCapability(entry.id, !entry.disabled))
+          else renderCapabilities(await window.deck.setPresetCapability(entry.presets[0], entry.id, !entry.disabled))
+          renderPresets()
+        })
+      }
       row.append(name, state, owner, button); capsEl.append(row)
     }
     renderPresets()

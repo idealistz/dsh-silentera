@@ -1,8 +1,10 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dumpConfig, listPresets, parseEntries, presetMembership, presetRows } from './capabilities'
-import { ensureCapabilityPatch, readOverrides, setOverride } from './capability-patch'
+import { capabilityPatchPath, ensureCapabilityPatch } from './capability-patch'
+import { renderCapabilityPatch } from './capability-render'
+import { readState, setHostSwitch, setPresetSwitch } from './capability-state'
 import { resolveDataRoot } from './data-root'
 import { HostSupervisor } from './host-supervisor'
 import { log, openLogger } from './logger'
@@ -135,21 +137,37 @@ function profilesSnapshot(): ProfilesSnapshot {
   return { current: currentProfile, profiles, template: TEMPLATE }
 }
 
+/**
+ * Regenerate the managed layer: official tree (no shell patches) provides the raw
+ * text for preset blocks, state provides the switches. Raw text keeps platform
+ * conditions intact; a YAML round-trip would not.
+ */
+async function rebuildCapabilityPatch(): Promise<void> {
+  const raw = await dumpConfig({ binPath, dataRoot, profile: currentProfile, template: TEMPLATE, patchPaths: [] })
+  writeFileSync(capabilityPatchPath(dataRoot), renderCapabilityPatch(raw.text, readState(dataRoot)), 'utf8')
+}
+
 async function capabilitySnapshot(): Promise<CapabilitySnapshot> {
   try {
     const dumped = await dumpConfig({ binPath, dataRoot, profile: currentProfile, template: TEMPLATE, patchPaths: patchPaths() })
-    const managed = new Set(readOverrides(dataRoot).map((entry) => entry.id))
+    const state = readState(dataRoot)
     const membership = presetMembership(binPath)
     const host = parseEntries(dumped.text).map((entry) => ({
       ...entry,
-      managed: managed.has(entry.id),
+      managed: state.host[entry.id] !== undefined,
       presets: membership[entry.id] ?? [],
       hostPlane: true,
+      platformCondition: false,
     }))
     const known = new Set(host.map((entry) => entry.id))
     const inner = presetRows(binPath)
       .filter((row) => !known.has(row.id))
-      .map((row) => ({ id: row.id, name: null, disabled: row.disabled, managed: managed.has(row.id), presets: membership[row.id] ?? [], hostPlane: false }))
+      .map((row) => {
+        const presets = membership[row.id] ?? []
+        const switched = presets.some((preset) => state.preset[preset]?.[row.id] !== undefined)
+        const disabled = presets.some((preset) => (state.preset[preset]?.[row.id] ?? false) === true)
+        return { id: row.id, name: null, disabled, managed: switched, presets, hostPlane: false, platformCondition: row.platformCondition }
+      })
     const entries = [...host, ...inner]
     return { entries, presets: listPresets(binPath), dumpMs: dumped.ms, error: null }
   } catch (error) {
@@ -193,8 +211,20 @@ function registerIpc(): void {
     assertTrusted(event)
     if (typeof id !== 'string' || id.length === 0) throw new Error('invalid capability id')
     if (typeof disabled !== 'boolean') throw new Error('invalid disabled flag')
-    setOverride(dataRoot, id, disabled)
-    log('shell', 'capability ' + id + ' disabled=' + String(disabled))
+    setHostSwitch(dataRoot, id, disabled)
+    log('shell', 'host capability ' + id + ' disabled=' + String(disabled))
+    await rebuildCapabilityPatch()
+    startHost(currentProfile)
+    return capabilitySnapshot()
+  })
+  ipcMain.handle(IPC.setPresetCapability, async (event, preset: unknown, pluginId: unknown, disabled: unknown): Promise<CapabilitySnapshot> => {
+    assertTrusted(event)
+    if (typeof preset !== 'string' || preset.length === 0) throw new Error('invalid preset name')
+    if (typeof pluginId !== 'string' || pluginId.length === 0) throw new Error('invalid plugin id')
+    if (typeof disabled !== 'boolean') throw new Error('invalid disabled flag')
+    setPresetSwitch(dataRoot, preset, pluginId, disabled)
+    log('shell', 'preset ' + preset + ' row ' + pluginId + ' disabled=' + String(disabled))
+    await rebuildCapabilityPatch()
     startHost(currentProfile)
     return capabilitySnapshot()
   })

@@ -163,9 +163,9 @@ function collectPluginIds(node: unknown, out: string[]): void {
   }
 }
 
-/** Rows a preset mounts, with the disabled flag that preset file gives them. */
-export function presetRows(binPath: string): Array<{ id: string; disabled: boolean }> {
-  const rows: Array<{ id: string; disabled: boolean }> = []
+/** Rows a preset mounts, plus whether the official row carries a !!js platform condition. */
+export function presetRows(binPath: string): Array<{ id: string; disabled: boolean; platformCondition: boolean }> {
+  const rows: Array<{ id: string; disabled: boolean; platformCondition: boolean }> = []
   const seen = new Set<string>()
   const dir = presetsDirectory(binPath)
   if (dir === null) return rows
@@ -180,7 +180,8 @@ export function presetRows(binPath: string): Array<{ id: string; disabled: boole
     for (const id of ids) {
       if (seen.has(id)) continue
       seen.add(id)
-      rows.push({ id, disabled: false })
+      const platformCondition = new RegExp('- id: ' + id + '[^\\n]*\\n[\\s\\S]{0,160}?disabled: !!js', 'u').test(text)
+      rows.push({ id, disabled: false, platformCondition })
     }
   }
   return rows

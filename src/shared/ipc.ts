@@ -8,6 +8,7 @@ export const IPC = {
   selectProfile: 'deck:select-profile',
   capabilities: 'deck:capabilities',
   setCapability: 'deck:set-capability',
+  setPresetCapability: 'deck:set-preset-capability',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -42,8 +43,10 @@ export interface CapabilityEntry {
   managed: boolean
   /** Official presets that mount this row, when the row belongs to the agent plane. */
   presets: string[]
-  /** False for rows that exist only inside a preset (their switch is not a host-plane patch). */
+  /** False for rows that exist only inside a preset (their switch rewrites that preset). */
   hostPlane: boolean
+  /** True when the official row carries a platform condition (!!js); never switched here. */
+  platformCondition: boolean
 }
 
 export interface CapabilitySnapshot {
@@ -62,4 +65,5 @@ export interface DeckBridge {
   selectProfile(name: string): Promise<ProfilesSnapshot>
   capabilities(): Promise<CapabilitySnapshot>
   setCapability(id: string, disabled: boolean): Promise<CapabilitySnapshot>
+  setPresetCapability(preset: string, pluginId: string, disabled: boolean): Promise<CapabilitySnapshot>
 }
