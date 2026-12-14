@@ -1,0 +1,28 @@
+{
+  "unit": {
+    "name": "workspace",
+    "version": 2
+  },
+  "global": {
+    "initialized": true,
+    "workspaceIds": [
+      "8fd361d1-a340-42dc-92dd-696ecfb95bd6"
+    ],
+    "archivedSessionIds": [],
+    "pinnedSessionIds": [],
+    "defaultWorkspaceId": "8fd361d1-a340-42dc-92dd-696ecfb95bd6"
+  },
+  "tables": {
+    "workspaces": {
+      "8fd361d1-a340-42dc-92dd-696ecfb95bd6": {
+        "path": "C:\\Users\\iedalistzz\\Documents\\deepseek-harness\\default-workspace",
+        "title": "default-workspace",
+        "sessionIds": [
+          "session-0871cd57-be18-4f8b-a32d-65dcc05be0e8"
+        ],
+        "createdAt": "2026-12-14T14:53:51.545Z",
+        "updatedAt": "2026-12-14T14:53:51.626Z"
+      }
+    }
+  }
+}

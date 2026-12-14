@@ -12,11 +12,13 @@ export interface HostOptions {
   profile: string
   template: string | null
   binPath: string
+  /** Declarative shell patch layer, applied after the profile own layer. */
+  patchPath: string | null
 }
 
 /**
  * Owns exactly one dsh host process: spawn, readiness detection, bounded shutdown.
- * This is MUST-6 (host supervision) of the shell contract.
+ * MUST-6 of the shell contract, kept deliberately small.
  */
 export class HostSupervisor {
   private child: ChildProcessWithoutNullStreams | null = null
@@ -28,7 +30,7 @@ export class HostSupervisor {
   onState(listener: (state: HostState) => void): () => void {
     this.listeners.add(listener)
     listener(this.state)
-    return () => this.listeners.delete(listener)
+    return () => { this.listeners.delete(listener) }
   }
 
   getState(): HostState {
@@ -42,6 +44,9 @@ export class HostSupervisor {
     if (!existsSync(profileDir) && this.options.template !== null) {
       args.push('--from-default-profile', this.options.template)
     }
+    if (this.options.patchPath !== null) args.push('--patch', this.options.patchPath)
+    // The shell owns the window; the host must never open a system browser.
+    args.push('--no-open')
 
     log('host', 'spawn ' + JSON.stringify({ profile: this.options.profile, bin: this.options.binPath, args }))
     const child = spawn(process.execPath, [this.options.binPath, ...args], {
@@ -51,18 +56,18 @@ export class HostSupervisor {
     this.child = child
     this.publish({ status: 'starting', url: null, pid: child.pid ?? null, error: null })
 
-    child.stdout.on('data', (chunk: Buffer) => this.consume(chunk.toString()))
-    child.stderr.on('data', (chunk: Buffer) => log('host.stderr', chunk.toString().trimEnd()))
+    child.stdout.on('data', (chunk: Buffer) => { this.consume(chunk.toString()) })
+    child.stderr.on('data', (chunk: Buffer) => { log('host.stderr', chunk.toString().trimEnd()) })
     child.on('error', (error) => {
       log('host', 'spawn error: ' + error.message)
       this.child = null
       this.publish({ status: 'failed', url: null, pid: null, error: error.message })
     })
     child.on('exit', (code, signal) => {
-      log('host', `exit code=${String(code)} signal=${String(signal)}`)
+      log('host', 'exit code=' + String(code) + ' signal=' + String(signal))
       this.child = null
       const status = this.state.status === 'ready' ? 'stopped' : 'failed'
-      this.publish({ status, url: null, pid: null, error: code === 0 ? null : `host exited (${String(code)})` })
+      this.publish({ status, url: null, pid: null, error: code === 0 ? null : 'host exited (' + String(code) + ')' })
     })
     return this.state
   }
@@ -72,7 +77,7 @@ export class HostSupervisor {
     return this.start()
   }
 
-  /** MUST-9: bounded, and never blocks the shell's own quit path. */
+  /** MUST-9: bounded, and never blocks the shell quit path. */
   async stop(): Promise<void> {
     const child = this.child
     if (child === null) return

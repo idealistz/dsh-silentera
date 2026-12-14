@@ -35,8 +35,8 @@ npm start          # electron .
 | 变量 | 作用 | 默认 |
 |---|---|---|
 | `DSH_DEKTOP_HOME` | 数据根（内含 profiles/ 与 logs/） | `~/.dsh-dektop` |
-| `DSH_DEKTOP_PROFILE` | 要启动的 profile 名 | `dektop` |
-| `DSH_DEKTOP_TEMPLATE` | profile 不存在时用哪个官方模板初始化 | 空（不初始化） |
+| `DSH_DEKTOP_PROFILE` | 要启动的 profile 名（**不可用 `desktop`**，官方 CLI 会拒绝） | `dektop` |
+| `DSH_DEKTOP_TEMPLATE` | profile 不存在时用哪个官方模板初始化 | `web` |
 
 ## 结构
 
