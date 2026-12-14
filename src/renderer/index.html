@@ -145,6 +145,7 @@
   } else {
     window.deck.profiles().then((value) => { profileSnapshot = value; renderProfiles() })
     window.deck.onState(renderState)
+    window.deck.capabilities().then((value) => renderCapabilities(value))
     document.getElementById('reload-caps').addEventListener('click', async () => {
       statusEl.textContent = '正在读取官方合成配置…'
       renderCapabilities(await window.deck.capabilities())

@@ -40,6 +40,8 @@ npm run smoke -- <dsh bin 路径> <dataRoot>   # 进程级冒烟：不需要窗�
 npm start           # electron .（会在桌面开窗口）
 ```
 
+**界面验证（不需要窗口）**：`npm run preview` 会生成 `dist/renderer/preview.html` —— 用假数据桥（mock `window.deck`）渲染同一份界面，用普通浏览器打开即可看到真实布局。开发机跑不了 Electron 图形时靠它验收视觉。
+
 **实测（本机 2026-12-14）**：宿主 `starting → ready` **5.5 秒**（含首次创建 profile）；`stop`（SIGTERM → 退出）**27 ms**；就绪 URL 形如 `http://127.0.0.1:61252/?token=…`。
 
 ## 环境变量
