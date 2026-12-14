@@ -1,12 +1,15 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { dumpConfig, listPresets, parseEntries, presetMembership } from './capabilities'
+import { ensureCapabilityPatch, readOverrides, setOverride } from './capability-patch'
 import { resolveDataRoot } from './data-root'
 import { HostSupervisor } from './host-supervisor'
 import { log, openLogger } from './logger'
 import { assertProfileName, ensureShellPatch, listProfiles } from './profiles'
 import { readSettings, writeSettings } from './settings'
-import { IPC, type HostState, type ProfilesSnapshot } from '../shared/ipc'
+import { IPC } from '../shared/ipc'
+import type { CapabilitySnapshot, HostState, ProfilesSnapshot } from '../shared/ipc'
 
 const DEFAULT_PROFILE = (process.env['SILENTERA_PROFILE'] ?? 'deck').trim()
 const TEMPLATE = (process.env['SILENTERA_TEMPLATE'] ?? 'web').trim() || null
@@ -18,7 +21,8 @@ if (!app.requestSingleInstanceLock()) {
 
 const dataRoot = resolveDataRoot()
 openLogger(dataRoot)
-const patchPath = ensureShellPatch(dataRoot)
+const userPatchPath = ensureShellPatch(dataRoot)
+const capabilityPatchPathValue = ensureCapabilityPatch(dataRoot)
 const binPath = resolveHostBin()
 
 let currentProfile = readSettings(dataRoot).profile ?? DEFAULT_PROFILE
@@ -29,7 +33,7 @@ let quitting = false
 
 log('shell', `data root ${dataRoot}`)
 log('shell', `host bin ${binPath}`)
-log('shell', `shell patch ${patchPath}`)
+log('shell', `patches ${userPatchPath} -> ${capabilityPatchPathValue}`)
 log('shell', `profile ${currentProfile}`)
 
 app.on('second-instance', () => {
@@ -58,10 +62,14 @@ app.on('before-quit', (event) => {
   })()
 })
 
+function patchPaths(): string[] {
+  return [userPatchPath, capabilityPatchPathValue]
+}
+
 /** ONE host at a time: switching profiles stops the previous host first. */
 function startHost(profile: string): HostState {
   const previous = supervisor
-  supervisor = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPath })
+  supervisor = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPaths: patchPaths() })
   supervisor.onState((state) => {
     if (mainWindow === null || mainWindow.isDestroyed()) return
     mainWindow.webContents.send(IPC.stateEvent, state)
@@ -115,7 +123,7 @@ function assertTrusted(event: Electron.IpcMainInvokeEvent): void {
   }
 }
 
-function snapshot(): ProfilesSnapshot {
+function profilesSnapshot(): ProfilesSnapshot {
   const known = listProfiles(dataRoot)
   const names = new Set(known.map((entry) => entry.name))
   names.add(currentProfile)
@@ -125,6 +133,23 @@ function snapshot(): ProfilesSnapshot {
     current: name === currentProfile,
   }))
   return { current: currentProfile, profiles, template: TEMPLATE }
+}
+
+async function capabilitySnapshot(): Promise<CapabilitySnapshot> {
+  try {
+    const dumped = await dumpConfig({ binPath, dataRoot, profile: currentProfile, template: TEMPLATE, patchPaths: patchPaths() })
+    const managed = new Set(readOverrides(dataRoot).map((entry) => entry.id))
+    const membership = presetMembership(binPath)
+    const entries = parseEntries(dumped.text).map((entry) => ({
+      ...entry,
+      managed: managed.has(entry.id),
+      presets: membership[entry.id] ?? [],
+    }))
+    return { entries, presets: listPresets(binPath), dumpMs: dumped.ms, error: null }
+  } catch (error) {
+    log('capabilities', 'snapshot failed: ' + String(error))
+    return { entries: [], presets: [], dumpMs: 0, error: String(error) }
+  }
 }
 
 function registerIpc(): void {
@@ -142,7 +167,7 @@ function registerIpc(): void {
   })
   ipcMain.handle(IPC.profiles, (event): ProfilesSnapshot => {
     assertTrusted(event)
-    return snapshot()
+    return profilesSnapshot()
   })
   ipcMain.handle(IPC.selectProfile, (event, name: unknown): ProfilesSnapshot => {
     assertTrusted(event)
@@ -152,7 +177,20 @@ function registerIpc(): void {
     writeSettings(dataRoot, { profile: name })
     log('shell', 'profile switched to ' + name)
     startHost(name)
-    return snapshot()
+    return profilesSnapshot()
+  })
+  ipcMain.handle(IPC.capabilities, async (event): Promise<CapabilitySnapshot> => {
+    assertTrusted(event)
+    return capabilitySnapshot()
+  })
+  ipcMain.handle(IPC.setCapability, async (event, id: unknown, disabled: unknown): Promise<CapabilitySnapshot> => {
+    assertTrusted(event)
+    if (typeof id !== 'string' || id.length === 0) throw new Error('invalid capability id')
+    if (typeof disabled !== 'boolean') throw new Error('invalid disabled flag')
+    setOverride(dataRoot, id, disabled)
+    log('shell', 'capability ' + id + ' disabled=' + String(disabled))
+    startHost(currentProfile)
+    return capabilitySnapshot()
   })
 }
 

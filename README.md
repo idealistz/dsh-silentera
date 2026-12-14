@@ -24,6 +24,8 @@
 | IPC 信任 | 只接受主窗口 `webContents` |
 | 优雅退出 | 有界 5 秒 |
 | profile 列表与切换 | 已实现（`settings.json` 持久化选择；切换即停旧宿主再起新宿主） |
+| 能力清单与开关 | 已实现：清单取自官方 `--dump-config` 合成树（230 条目 / 26 关闭 / 285 ms），开关写 `deck.capabilities.yml` |
+| preset 归属映射 | 已实现：解析官方 `dsh-web-app/presets/*.patch.yml`，27 行 agent 条目映射到 5 个 preset |
 | 声明式壳补丁层 | 已实现（`deck.patch.yml` 首次创建、永不覆盖；启动时 `--patch` 注入） |
 | profile 编排 / 更新器 / 市场 / 签名 | 未实现（P1 之后） |
 

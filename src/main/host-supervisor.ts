@@ -12,8 +12,8 @@ export interface HostOptions {
   profile: string
   template: string | null
   binPath: string
-  /** Declarative shell patch layer, applied after the profile own layer. */
-  patchPath: string | null
+  /** Declarative patch layers, applied in order after the profile own layer. */
+  patchPaths: string[]
   /** Runtime that runs the host bin. Defaults to process.execPath (Electron in node mode). */
   nodeExecPath?: string
 }
@@ -53,7 +53,7 @@ export class HostSupervisor {
     if (!existsSync(profileDir) && this.options.template !== null) {
       args.push('--from-default-profile', this.options.template)
     }
-    if (this.options.patchPath !== null) args.push('--patch', this.options.patchPath)
+    for (const patchPath of this.options.patchPaths) args.push('--patch', patchPath)
     // Ephemeral port: two shells, or a shell beside a user-run web host, must not
     // fight over the 3080 default. The bound port arrives in the printed URL.
     args.push('--port', '0')

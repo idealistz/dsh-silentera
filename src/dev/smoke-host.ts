@@ -3,6 +3,7 @@
  * CLI, with no Electron window (this environment cannot open one).
  * Usage: smoke-host <binPath> <dataRoot> [profile]
  */
+import { ensureCapabilityPatch } from '../main/capability-patch'
 import { HostSupervisor } from '../main/host-supervisor'
 import { ensureShellPatch } from '../main/profiles'
 
@@ -16,15 +17,15 @@ if (binPath.length === 0) {
   process.exit(2)
 }
 
-const patchPath = ensureShellPatch(dataRoot)
-process.stdout.write('PATCH ' + patchPath + '\n')
+const patchPaths = [ensureShellPatch(dataRoot), ensureCapabilityPatch(dataRoot)]
+process.stdout.write('PATCHES ' + patchPaths.join(' | ') + '\n')
 
 const supervisor = new HostSupervisor({
   dataRoot,
   binPath,
   profile,
   template: 'web',
-  patchPath,
+  patchPaths,
   ...(nodeExecPath === undefined ? {} : { nodeExecPath }),
 })
 

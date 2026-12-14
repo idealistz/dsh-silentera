@@ -6,6 +6,8 @@ export const IPC = {
   quit: 'deck:quit',
   profiles: 'deck:profiles',
   selectProfile: 'deck:select-profile',
+  capabilities: 'deck:capabilities',
+  setCapability: 'deck:set-capability',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -21,17 +23,32 @@ export interface HostState {
 
 export interface ProfileInfo {
   name: string
-  /** A profile that packaged its own dependencies is initialized; an empty dir is not. */
   initialized: boolean
-  /** The profile this shell is currently booting. */
   current: boolean
 }
 
 export interface ProfilesSnapshot {
   current: string
   profiles: ProfileInfo[]
-  /** Template used to initialize a profile that does not exist yet. */
   template: string | null
+}
+
+export interface CapabilityEntry {
+  id: string
+  name: string | null
+  /** Effective state in the composed tree the host will mount. */
+  disabled: boolean
+  /** True when this row is switched by the shell layer rather than a bundle. */
+  managed: boolean
+  /** Official presets that mount this row, when the row belongs to the agent plane. */
+  presets: string[]
+}
+
+export interface CapabilitySnapshot {
+  entries: CapabilityEntry[]
+  presets: string[]
+  dumpMs: number
+  error: string | null
 }
 
 export interface DeckBridge {
@@ -41,4 +58,6 @@ export interface DeckBridge {
   quit(): Promise<void>
   profiles(): Promise<ProfilesSnapshot>
   selectProfile(name: string): Promise<ProfilesSnapshot>
+  capabilities(): Promise<CapabilitySnapshot>
+  setCapability(id: string, disabled: boolean): Promise<CapabilitySnapshot>
 }
