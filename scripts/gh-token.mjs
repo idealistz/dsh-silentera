@@ -16,7 +16,7 @@ const signer = createSign('RSA-SHA256')
 signer.update(body)
 const jwt = body + '.' + signer.sign(readFileSync(keyPath, 'utf8'), 'base64url')
 
-const headers = { Authorization: 'Bearer ' + jwt, Accept: 'application/vnd.github+json', 'User-Agent': 'deepseek-deck' }
+const headers = { Authorization: 'Bearer ' + jwt, Accept: 'application/vnd.github+json', 'User-Agent': .dshdeck' }
 const installations = await (await fetch('https://api.github.com/app/installations', { headers })).json()
 if (!Array.isArray(installations) || installations.length === 0) {
   console.error('no installation for this app')

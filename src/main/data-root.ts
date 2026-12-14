@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 
-const DEFAULT_DIR_NAME = '.deepseek-deck'
+const DEFAULT_DIR_NAME = '.dshdeck'
 
 /**
  * The shell owns a data root distinct from the official ~/.dsh so that an

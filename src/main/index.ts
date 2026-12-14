@@ -68,7 +68,7 @@ function createWindow(): BrowserWindow {
     minWidth: 900,
     minHeight: 600,
     show: false,
-    title: 'DeepSeek Deck',
+    title: 'DSHDeck',
     backgroundColor: '#111214',
     webPreferences: {
       preload: join(__dirname, '..', 'preload', 'index.js'),

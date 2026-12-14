@@ -1,4 +1,4 @@
-# DeepSeek Deck
+# DSHDeck
 
 一款**独立桌面壳**：复用官方 `@deepseek-ai/dsh` 插件化内核，外壳（窗口、IPC、宿主监护、profile、更新、分发）全部自研。
 
@@ -13,7 +13,7 @@
 | 能力 | 状态 |
 |---|---|
 | 单实例锁 | 已实现 |
-| 独立数据根 | 已实现（`DECK_HOME`，默认 `~/.deepseek-deck`，不碰用户的 `~/.dsh`） |
+| 独立数据根 | 已实现（`DECK_HOME`，默认 `~/.dshdeck`，不碰用户的 `~/.dsh`） |
 | 宿主监护 | 已实现（spawn 官方 `dsh` CLI；SIGTERM → 5s → SIGKILL） |
 | 宿主 stdio | **落文件** `logs/host.log`（不走管道；无背压、留痕可查） |
 | 就绪探测 | **250ms 轮询**该文件提取 `http://127.0.0.1:<port>/?token=…` |
@@ -39,7 +39,7 @@ npm start           # electron .（会在桌面开窗口）
 
 | 变量 | 作用 | 默认 |
 |---|---|---|
-| `DECK_HOME` | 数据根（`profiles/` 与 `logs/`） | `~/.deepseek-deck` |
+| `DECK_HOME` | 数据根（`profiles/` 与 `logs/`） | `~/.dshdeck` |
 | `DECK_PROFILE` | 要启动的 profile（**不可用 `desktop`**，官方 CLI 会拒绝） | `deck` |
 | `DECK_TEMPLATE` | profile 不存在时用哪个官方模板初始化 | `web` |
 | `DECK_BIN` | 覆盖宿主 bin 路径（开发时指向别处内核） | 包内解析 |
