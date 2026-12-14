@@ -17,7 +17,7 @@ export interface HostState {
   updatedAt: number
 }
 
-export interface HarnessDeckBridge {
+export interface DeckBridge {
   getState(): Promise<HostState>
   onState(listener: (state: HostState) => void): () => void
   restart(): Promise<HostState>

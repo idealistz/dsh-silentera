@@ -20,7 +20,7 @@ const signer = createSign('RSA-SHA256')
 signer.update(body)
 const jwt = body + '.' + signer.sign(readFileSync(keyPath, 'utf8'), 'base64url')
 
-const H = { Authorization: 'Bearer ' + jwt, Accept: 'application/vnd.github+json', 'User-Agent': 'harness-deck' }
+const H = { Authorization: 'Bearer ' + jwt, Accept: 'application/vnd.github+json', 'User-Agent': 'deepseek-deck' }
 const installs = await (await fetch('https://api.github.com/app/installations', { headers: H })).json()
 const minted = await (await fetch('https://api.github.com/app/installations/' + installs[0].id + '/access_tokens', { method: 'POST', headers: H })).json()
 const TH = { ...H, Authorization: 'Bearer ' + minted.token, 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28' }

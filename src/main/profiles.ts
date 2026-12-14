@@ -58,7 +58,7 @@ export function ensureShellPatch(dataRoot: string): string {
 
 function shellPatchText(): string {
   const lines = [
-    '# Harness Deck shell layer. Applied on every boot via --patch, after the',
+    '# DeepSeek Deck shell layer. Applied on every boot via --patch, after the',
     '# bundle layers and the profile own layer. Declarative only: id-targeted',
     '# overrides, disables and inserts. Behaviour belongs in a plugin, not here.',
     '[]',
