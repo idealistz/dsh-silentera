@@ -42,6 +42,9 @@ const mock = [
   '    deleteProfile: async () => (' + snapshot + '),',
   '    cloneProfile: async () => (' + snapshot + '),',
   '    backup: async () => \'F:/00.project/01-DSH-DEKTOP/.mock-home/backups/2026-12-14T18-53-50-033Z\',',
+  "    backups: async () => [{ path: 'p1', name: '2026-12-14T18-53-50-033Z', files: 4 }, { path: 'p2', name: '2026-12-14T18-20-11-001Z', files: 3 }],",
+  '    restoreBackup: async () => \'safety-snapshot\',',
+  "    checkUpdate: async () => ({ current: '0.0.2', latest: null, hasUpdate: false, url: null, message: '未配置更新源' }),",
   '  };',
 ].join('\n')
 

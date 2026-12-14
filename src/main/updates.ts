@@ -1,0 +1,54 @@
+/**
+ * Update check, ported from update-*.ts but deliberately boring: the shell asks a
+ * feed the deployment owns (SILENTERA_UPDATE_URL) and never trusts a channel it
+ * cannot verify. No installer runs until release signing exists.
+ */
+export interface UpdateStatus {
+  current: string
+  latest: string | null
+  hasUpdate: boolean
+  url: string | null
+  message: string
+}
+
+const TIMEOUT_MS = 8000
+
+function compare(a: string, b: string): number {
+  const pa = a.split(/[.-]/u).map((part) => Number.parseInt(part, 10))
+  const pb = b.split(/[.-]/u).map((part) => Number.parseInt(part, 10))
+  for (let index = 0; index < Math.max(pa.length, pb.length); index += 1) {
+    const left = pa[index] ?? 0
+    const right = pb[index] ?? 0
+    if (Number.isNaN(left) || Number.isNaN(right)) continue
+    if (left !== right) return left > right ? 1 : -1
+  }
+  return 0
+}
+
+export async function checkForUpdate(current: string): Promise<UpdateStatus> {
+  const feed = process.env['SILENTERA_UPDATE_URL']?.trim()
+  if (feed === undefined || feed.length === 0) {
+    return { current, latest: null, hasUpdate: false, url: null, message: '未配置更新源（设置 SILENTERA_UPDATE_URL 后可用）' }
+  }
+  try {
+    const response = await fetch(feed, { signal: AbortSignal.timeout(TIMEOUT_MS) })
+    if (response.status !== 200) {
+      return { current, latest: null, hasUpdate: false, url: feed, message: '更新源返回 ' + response.status }
+    }
+    const body = (await response.json()) as { version?: unknown; url?: unknown; notes?: unknown }
+    const latest = typeof body.version === 'string' ? body.version : null
+    if (latest === null) {
+      return { current, latest: null, hasUpdate: false, url: feed, message: '更新源缺少 version 字段' }
+    }
+    const hasUpdate = compare(latest, current) > 0
+    return {
+      current,
+      latest,
+      hasUpdate,
+      url: typeof body.url === 'string' ? body.url : null,
+      message: hasUpdate ? '发现新版本 ' + latest : '已是最新版本',
+    }
+  } catch (error) {
+    return { current, latest: null, hasUpdate: false, url: feed, message: '检查失败：' + (error as Error).message }
+  }
+}

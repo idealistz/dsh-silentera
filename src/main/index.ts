@@ -9,8 +9,9 @@ import { resolveDataRoot } from './data-root'
 import { HostSupervisor } from './host-supervisor'
 import { log, openLogger } from './logger'
 import { assertProfileName, cloneProfile, createProfile, deleteProfile, ensureShellPatch, listProfiles } from './profiles'
-import { backupData } from './backup'
+import { backupData, listBackups, restoreBackup } from './backup'
 import { installBundle } from './install-transaction'
+import { checkForUpdate } from './updates'
 import { describePlugins } from './plugins'
 import { installApplicationMenu } from './menu'
 import { patchSettings, readSettings, writeSettings } from './settings'
@@ -273,6 +274,22 @@ function registerIpc(): void {
     const target = backupData(dataRoot)
     log('shell', 'backup written ' + target)
     return target
+  })
+  ipcMain.handle(IPC.backups, (event) => {
+    assertTrusted(event)
+    return listBackups(dataRoot)
+  })
+  ipcMain.handle(IPC.restoreBackup, (event, path: unknown): string => {
+    assertTrusted(event)
+    if (typeof path !== 'string' || path.length === 0) throw new Error('invalid snapshot path')
+    const safety = restoreBackup(dataRoot, path)
+    log('shell', 'restored snapshot ' + path + ' (safety copy ' + safety + ')')
+    startHost(currentProfile)
+    return safety
+  })
+  ipcMain.handle(IPC.checkUpdate, async (event) => {
+    assertTrusted(event)
+    return checkForUpdate(app.getVersion())
   })
   ipcMain.handle(IPC.installPlugin, async (event, spec: unknown): Promise<InstallResult> => {
     assertTrusted(event)

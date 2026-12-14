@@ -46,6 +46,9 @@
   <h2>宿主平面条目（可开关）<span class="muted" id="cap-summary"></span></h2>
   <div id="capabilities" class="scroller"></div>
 
+  <h2>快照（作者文件，可一键恢复）<span class="muted" id="snap-summary"></span></h2>
+  <div id="snapshots" class="scroller"></div>
+
   <h2>安装插件（事务化：失败自动回滚）</h2>
   <div style="display:flex;gap:8px;margin-top:6px">
     <input id="spec" placeholder="包名@版本，例如 @deepseek-ai/dsh-experimental-plugin-market-bundle@0.3.0-rc.1"
@@ -59,6 +62,7 @@
     <button id="reload-caps">加载能力清单</button>
     <button id="restart">重启宿主</button>
     <button id="backup">备份数据</button>
+    <button id="check-update">检查更新</button>
     <button id="quit">退出</button>
   </div>
 </div>
@@ -132,6 +136,27 @@
         row.append(label, state); body.append(row)
       }
       box.append(head, body); presetsEl.append(box)
+    }
+  }
+
+  async function loadSnapshots() {
+    const list = await window.deck.backups()
+    const box = document.getElementById('snapshots')
+    box.innerHTML = ''
+    document.getElementById('snap-summary').textContent = ' · ' + list.length + ' 个'
+    if (list.length === 0) { box.textContent = '还没有快照，点「备份数据」生成一个'; return }
+    for (const entry of list) {
+      const row = document.createElement('div'); row.className = 'row'
+      const name = document.createElement('span'); name.className = 'name'; name.textContent = entry.name
+      const count = document.createElement('span'); count.className = 'tag'; count.textContent = entry.files + ' 个文件'
+      const button = document.createElement('button'); button.textContent = '恢复'
+      button.addEventListener('click', async () => {
+        statusEl.textContent = '正在恢复 ' + entry.name + ' …'
+        const safety = await window.deck.restoreBackup(entry.path)
+        statusEl.textContent = '已恢复；恢复前的状态自动存为 ' + safety
+        loadSnapshots()
+      })
+      row.append(name, count, button); box.append(row)
     }
   }
 
@@ -228,7 +253,14 @@
       const path = await window.deck.backup()
       statusEl.className = ''
       statusEl.textContent = '已备份到 ' + path
+      loadSnapshots()
     })
+    document.getElementById('check-update').addEventListener('click', async () => {
+      const status = await window.deck.checkUpdate()
+      statusEl.className = status.hasUpdate ? '' : 'muted'
+      statusEl.textContent = status.message + '（当前 ' + status.current + '）'
+    })
+    loadSnapshots()
     document.getElementById('restart').addEventListener('click', () => window.deck.restart())
     document.getElementById('quit').addEventListener('click', () => window.deck.quit())
   }

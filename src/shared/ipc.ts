@@ -14,6 +14,9 @@ export const IPC = {
   profileDelete: 'deck:profile-delete',
   profileClone: 'deck:profile-clone',
   backup: 'deck:backup',
+  backups: 'deck:backups',
+  restoreBackup: 'deck:restore-backup',
+  checkUpdate: 'deck:check-update',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -79,6 +82,14 @@ export interface InstallResult {
   lines: string[]
 }
 
+export interface UpdateStatus {
+  current: string
+  latest: string | null
+  hasUpdate: boolean
+  url: string | null
+  message: string
+}
+
 export interface DeckBridge {
   getState(): Promise<HostState>
   onState(listener: (state: HostState) => void): () => void
@@ -94,4 +105,7 @@ export interface DeckBridge {
   deleteProfile(name: string): Promise<ProfilesSnapshot>
   cloneProfile(from: string, to: string): Promise<ProfilesSnapshot>
   backup(): Promise<string>
+  backups(): Promise<Array<{ path: string; name: string; files: number }>>
+  restoreBackup(path: string): Promise<string>
+  checkUpdate(): Promise<UpdateStatus>
 }

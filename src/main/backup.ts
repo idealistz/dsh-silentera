@@ -7,6 +7,13 @@ import { join } from 'node:path'
  * reproducible, and copying it would turn a backup into a multi-GB operation.
  */
 const AUTHORED = ['package.json', 'cordis.patch.yml', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
+const TOP_LEVEL = ['deck.patch.yml', 'deck.capabilities.yml', 'deck.capability-state.json', 'settings.json']
+
+export interface BackupEntry {
+  path: string
+  name: string
+  files: number
+}
 
 export function backupData(dataRoot: string): string {
   const stamp = new Date().toISOString().replace(/[:.]/gu, '-')
@@ -29,9 +36,57 @@ export function backupData(dataRoot: string): string {
     }
   }
 
-  for (const file of ['deck.patch.yml', 'deck.capabilities.yml', 'deck.capability-state.json']) {
+  for (const file of TOP_LEVEL) {
     const source = join(dataRoot, file)
     if (existsSync(source)) copyFileSync(source, join(target, file))
   }
   return target
+}
+
+/** Newest first; the panel lists them so recovery is a choice, not a memory test. */
+export function listBackups(dataRoot: string): BackupEntry[] {
+  const root = join(dataRoot, 'backups')
+  if (!existsSync(root)) return []
+  const entries: BackupEntry[] = []
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const path = join(root, entry.name)
+    let files = 0
+    const walk = (dir: string): void => {
+      for (const child of readdirSync(dir, { withFileTypes: true })) {
+        if (child.isDirectory()) walk(join(dir, child.name))
+        else files += 1
+      }
+    }
+    walk(path)
+    entries.push({ path, name: entry.name, files })
+  }
+  return entries.sort((a, b) => (a.name < b.name ? 1 : -1))
+}
+
+/**
+ * Restore authored files from a snapshot. A fresh snapshot is taken first, so
+ * restoring an old state is itself undoable.
+ */
+export function restoreBackup(dataRoot: string, snapshotPath: string): string {
+  if (!existsSync(snapshotPath)) throw new Error('no such snapshot: ' + snapshotPath)
+  const safety = backupData(dataRoot)
+  const profilesRoot = join(dataRoot, 'profiles')
+  const backupProfiles = join(snapshotPath, 'profiles')
+  if (existsSync(backupProfiles) && existsSync(profilesRoot)) {
+    for (const entry of readdirSync(backupProfiles, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const target = join(profilesRoot, entry.name)
+      mkdirSync(target, { recursive: true })
+      for (const file of readdirSync(join(backupProfiles, entry.name), { withFileTypes: true })) {
+        if (!file.isFile()) continue
+        copyFileSync(join(backupProfiles, entry.name, file.name), join(target, file.name))
+      }
+    }
+  }
+  for (const file of TOP_LEVEL) {
+    const source = join(snapshotPath, file)
+    if (existsSync(source)) copyFileSync(source, join(dataRoot, file))
+  }
+  return safety
 }

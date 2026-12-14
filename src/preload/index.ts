@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { CapabilitySnapshot, DeckBridge, HostState, InstallResult, ProfilesSnapshot } from '../shared/ipc'
+import type { CapabilitySnapshot, DeckBridge, HostState, InstallResult, ProfilesSnapshot, UpdateStatus } from '../shared/ipc'
 
 const bridge: DeckBridge = {
   getState: () => ipcRenderer.invoke(IPC.getState) as Promise<HostState>,
@@ -21,6 +21,9 @@ const bridge: DeckBridge = {
   deleteProfile: (name: string) => ipcRenderer.invoke(IPC.profileDelete, name) as Promise<ProfilesSnapshot>,
   cloneProfile: (from: string, to: string) => ipcRenderer.invoke(IPC.profileClone, from, to) as Promise<ProfilesSnapshot>,
   backup: () => ipcRenderer.invoke(IPC.backup) as Promise<string>,
+  backups: () => ipcRenderer.invoke(IPC.backups) as Promise<Array<{ path: string; name: string; files: number }>>,
+  restoreBackup: (path: string) => ipcRenderer.invoke(IPC.restoreBackup, path) as Promise<string>,
+  checkUpdate: () => ipcRenderer.invoke(IPC.checkUpdate) as Promise<UpdateStatus>,
 }
 
 contextBridge.exposeInMainWorld('deck', bridge)
