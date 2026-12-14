@@ -66,4 +66,4 @@ src/dev/smoke-host.ts         进程级冒烟（无窗口）
 ## 已知约束
 
 - 本 agent 运行环境**无法打开图形窗口**（`electron.exe` 图形模式退出码 3，node 模式正常），因此窗口冒烟必须在本机手动 `npm start` 验证；进程级行为已由 `npm run smoke` 覆盖。
-- `@deepseek-ai/dsh` 声明 `engines.node: ^24.22.3 || >=26.13.1`；系统 node 为 24.13.0（低于要求），Electron 45 内置 node 为 **24.23.0**（满足）。打包时必须用后者。
+- 已把系统 Node 从 24.13.0 升到 **24.22.3**（winget `OpenJS.NodeJS.24`），正好满足 `@deepseek-ai/dsh` 的 `engines.node: ^24.22.3`；Electron 45 内置 node 为 24.23.0，同样满足。打包优先用 Electron 内置 node，可省一次外部运行时依赖。
