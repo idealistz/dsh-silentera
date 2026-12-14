@@ -49,9 +49,20 @@ export interface CapabilityEntry {
   platformCondition: boolean
 }
 
+export interface PluginInfo {
+  name: string
+  version: string | null
+  source: string
+  entries: number
+  disabled: number
+  hasClient: boolean
+  risks: string[]
+}
+
 export interface CapabilitySnapshot {
   entries: CapabilityEntry[]
   presets: string[]
+  plugins: PluginInfo[]
   dumpMs: number
   error: string | null
 }

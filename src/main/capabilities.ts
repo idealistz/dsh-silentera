@@ -142,6 +142,21 @@ export function listPresets(binPath: string): string[] {
  * semantics: on the Web surface a tool row is disabled at bundle level and then
  * mounted by the session's preset, so "who provides this" is a preset, not a bundle.
  */
+/** Collect every `id: <string>` in a parsed YAML tree, at any depth. */
+export function collectIds(node: unknown, out: string[]): void {
+  if (Array.isArray(node)) {
+    for (const item of node) collectIds(item, out)
+    return
+  }
+  if (node === null || typeof node !== 'object') return
+  const record = node as Record<string, unknown>
+  const id = record['id']
+  if (typeof id === 'string') out.push(id)
+  for (const [key, value] of Object.entries(record)) {
+    if (key !== 'id') collectIds(value, out)
+  }
+}
+
 /** A preset mounts its agent rows through `config.plugins`, so membership lives there. */
 function collectPluginIds(node: unknown, out: string[]): void {
   if (Array.isArray(node)) {

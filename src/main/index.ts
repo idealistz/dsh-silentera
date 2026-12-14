@@ -9,6 +9,7 @@ import { resolveDataRoot } from './data-root'
 import { HostSupervisor } from './host-supervisor'
 import { log, openLogger } from './logger'
 import { assertProfileName, ensureShellPatch, listProfiles } from './profiles'
+import { describePlugins } from './plugins'
 import { readSettings, writeSettings } from './settings'
 import { IPC } from '../shared/ipc'
 import type { CapabilitySnapshot, HostState, ProfilesSnapshot } from '../shared/ipc'
@@ -169,10 +170,12 @@ async function capabilitySnapshot(): Promise<CapabilitySnapshot> {
         return { id: row.id, name: null, disabled, managed: switched, presets, hostPlane: false, platformCondition: row.platformCondition }
       })
     const entries = [...host, ...inner]
-    return { entries, presets: listPresets(binPath), dumpMs: dumped.ms, error: null }
+    const disabledById = new Map(host.map((entry) => [entry.id, entry.disabled]))
+    const plugins = describePlugins(dataRoot, currentProfile, disabledById)
+    return { entries, presets: listPresets(binPath), plugins, dumpMs: dumped.ms, error: null }
   } catch (error) {
     log('capabilities', 'snapshot failed: ' + String(error))
-    return { entries: [], presets: [], dumpMs: 0, error: String(error) }
+    return { entries: [], presets: [], plugins: [], dumpMs: 0, error: String(error) }
   }
 }
 

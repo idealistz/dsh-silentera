@@ -35,6 +35,9 @@
   <h2>Preset（官方装配单位）<span class="muted" id="preset-summary"></span></h2>
   <div id="presets"></div>
 
+  <h2>插件（按来源）<span class="muted" id="plugin-summary"></span></h2>
+  <div id="plugins" class="scroller"></div>
+
   <h2>宿主平面条目（可开关）<span class="muted" id="cap-summary"></span></h2>
   <div id="capabilities" class="scroller"></div>
 
@@ -101,6 +104,28 @@
     }
   }
 
+  function renderPlugins(plugins) {
+    const box = document.getElementById('plugins')
+    box.innerHTML = ''
+    if (!plugins || plugins.length === 0) { box.textContent = '无插件清单'; return }
+    const official = plugins.filter((plugin) => plugin.source.startsWith('^') || plugin.source.includes('0.3.0') || plugin.name.startsWith('@deepseek-ai/')).length
+    document.getElementById('plugin-summary').textContent = ' · ' + plugins.length + ' 个（官方 ' + official + ' / 第三方 ' + (plugins.length - official) + '）'
+    for (const plugin of plugins) {
+      const row = document.createElement('div'); row.className = 'row'
+      const name = document.createElement('span'); name.className = 'name';
+      name.textContent = plugin.name.replace('@deepseek-ai/', '') + (plugin.version ? ' · ' + plugin.version : '')
+      const src = document.createElement('span'); src.className = 'tag';
+      src.textContent = plugin.name.startsWith('@deepseek-ai/') ? '官方' : (plugin.source.includes('file:') ? '私有 vendor' : '第三方')
+      const counts = document.createElement('span'); counts.className = 'tag' + (plugin.disabled > 0 ? ' off' : '');
+      counts.textContent = plugin.entries + ' 项' + (plugin.disabled > 0 ? ' / ' + plugin.disabled + ' 关' : '')
+      row.append(name, src)
+      if (plugin.hasClient) { const ui = document.createElement('span'); ui.className = 'tag'; ui.textContent = '含前端'; row.append(ui) }
+      row.append(counts)
+      for (const risk of plugin.risks) { const tag = document.createElement('span'); tag.className = 'tag off'; tag.textContent = risk; row.append(tag) }
+      box.append(row)
+    }
+  }
+
   function renderCapabilities(next) {
     caps = next
     capsEl.innerHTML = ''
@@ -130,6 +155,7 @@
       row.append(name, state, owner, button); capsEl.append(row)
     }
     renderPresets()
+    renderPlugins(caps.plugins)
   }
 
   function renderState(state) {
