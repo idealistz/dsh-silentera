@@ -15,7 +15,7 @@ function jwt() {
   s.update(body)
   return body + '.' + s.sign(readFileSync(keyPath, 'utf8'), 'base64url')
 }
-const H = { Authorization: 'Bearer ' + jwt(), Accept: 'application/vnd.github+json', 'User-Agent': 'dshdeck', 'X-GitHub-Api-Version': '2022-11-28' }
+const H = { Authorization: 'Bearer ' + jwt(), Accept: 'application/vnd.github+json', 'User-Agent': 'dsh-silentera', 'X-GitHub-Api-Version': '2022-11-28' }
 
 const app = await (await fetch('https://api.github.com/app', { headers: H })).json()
 console.log('permissions:', JSON.stringify(app.permissions))
@@ -24,7 +24,7 @@ const installs = await (await fetch('https://api.github.com/app/installations', 
 const installationId = installs[0].id
 const tokenResponse = await fetch('https://api.github.com/app/installations/' + installationId + '/access_tokens', { method: 'POST', headers: H })
 const token = (await tokenResponse.json()).token
-const TH = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'User-Agent': 'dshdeck', 'X-GitHub-Api-Version': '2022-11-28' }
+const TH = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'User-Agent': 'dsh-silentera', 'X-GitHub-Api-Version': '2022-11-28' }
 
 for (const full of candidates) {
   const response = await fetch('https://api.github.com/repos/' + full, { headers: TH })

@@ -2,15 +2,15 @@ import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 
-const DEFAULT_DIR_NAME = '.dshdeck'
+const DEFAULT_DIR_NAME = '.dsh-silentera'
 
 /**
  * The shell owns a data root distinct from the official ~/.dsh so that an
  * experimental build can never corrupt a user's live harness installation.
- * Override with DECK_HOME.
+ * Override with SILENTERA_HOME.
  */
 export function resolveDataRoot(): string {
-  const override = process.env['DECK_HOME']?.trim()
+  const override = process.env['SILENTERA_HOME']?.trim()
   const root = override !== undefined && override.length > 0
     ? (isAbsolute(override) ? override : resolve(override))
     : join(homedir(), DEFAULT_DIR_NAME)
