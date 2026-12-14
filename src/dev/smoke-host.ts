@@ -1,0 +1,42 @@
+/**
+ * Process-level smoke test: exercises the real HostSupervisor against a real dsh
+ * CLI, with no Electron window (this environment cannot open one).
+ */
+import { HostSupervisor } from '../main/host-supervisor'
+
+const binPath = process.argv[2] ?? ''
+const dataRoot = process.argv[3] ?? '.smoke-home'
+const nodeExecPath = process.env['ELECTRON_NODE']
+
+if (binPath.length === 0) {
+  console.error('usage: smoke-host <binPath> <dataRoot>')
+  process.exit(2)
+}
+
+const supervisor = new HostSupervisor({
+  dataRoot,
+  binPath,
+  profile: 'dektop',
+  template: 'web',
+  patchPath: null,
+  ...(nodeExecPath === undefined ? {} : { nodeExecPath }),
+})
+
+const timer = setTimeout(() => { void shutdown(1, 'TIMEOUT_NO_READY') }, 120000)
+
+supervisor.onState((state) => {
+  process.stdout.write('STATE ' + JSON.stringify(state) + '\n')
+  if (state.status === 'ready') {
+    clearTimeout(timer)
+    setTimeout(() => { void shutdown(0, 'READY_THEN_STOPPED') }, 800)
+  }
+})
+
+supervisor.start()
+
+async function shutdown(code: number, label: string): Promise<void> {
+  const startedAt = Date.now()
+  await supervisor.stop()
+  process.stdout.write(label + ' stopMs=' + (Date.now() - startedAt) + '\n')
+  process.exit(code)
+}

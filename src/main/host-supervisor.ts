@@ -1,5 +1,5 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { closeSync, existsSync, mkdirSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { log } from './logger'
 import type { HostState } from '../shared/ipc'
@@ -14,16 +14,25 @@ export interface HostOptions {
   binPath: string
   /** Declarative shell patch layer, applied after the profile own layer. */
   patchPath: string | null
+  /** Runtime that runs the host bin. Defaults to process.execPath (Electron in node mode). */
+  nodeExecPath?: string
 }
 
 /**
  * Owns exactly one dsh host process: spawn, readiness detection, bounded shutdown.
- * MUST-6 of the shell contract, kept deliberately small.
+ *
+ * The host writes to a log FILE rather than a pipe on purpose: piped stdio is the
+ * one process boundary that restricted environments refuse, and a file keeps the
+ * host transcript on disk for support. Readiness is detected by polling the file.
  */
 export class HostSupervisor {
-  private child: ChildProcessWithoutNullStreams | null = null
+  private child: ChildProcess | null = null
   private state: HostState = { status: 'idle', url: null, pid: null, error: null, updatedAt: Date.now() }
   private readonly listeners = new Set<(state: HostState) => void>()
+  private pollTimer: NodeJS.Timeout | null = null
+  private logPath = ''
+  private readOffset = 0
+  private stopping = false
 
   constructor(private readonly options: HostOptions) {}
 
@@ -45,29 +54,46 @@ export class HostSupervisor {
       args.push('--from-default-profile', this.options.template)
     }
     if (this.options.patchPath !== null) args.push('--patch', this.options.patchPath)
+    // Ephemeral port: two shells, or a shell beside a user-run web host, must not
+    // fight over the 3080 default. The bound port arrives in the printed URL.
+    args.push('--port', '0')
     // The shell owns the window; the host must never open a system browser.
     args.push('--no-open')
 
+    this.logPath = join(this.options.dataRoot, 'logs', 'host.log')
+    mkdirSync(join(this.options.dataRoot, 'logs'), { recursive: true })
+    const fd = openSync(this.logPath, 'a')
+    this.readOffset = statSync(this.logPath).size
+
     log('host', 'spawn ' + JSON.stringify({ profile: this.options.profile, bin: this.options.binPath, args }))
-    const child = spawn(process.execPath, [this.options.binPath, ...args], {
+    const child = spawn(this.options.nodeExecPath ?? process.execPath, [this.options.binPath, ...args], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOME: this.options.dataRoot },
-      stdio: ['pipe', 'pipe', 'pipe'],
+      // File-backed stdio: no pipes, no backpressure, transcript kept on disk.
+      stdio: ['ignore', fd, fd],
     })
+    closeSync(fd)
     this.child = child
+    this.stopping = false
     this.publish({ status: 'starting', url: null, pid: child.pid ?? null, error: null })
 
-    child.stdout.on('data', (chunk: Buffer) => { this.consume(chunk.toString()) })
-    child.stderr.on('data', (chunk: Buffer) => { log('host.stderr', chunk.toString().trimEnd()) })
+    // Polling beats fs.watch here: a watcher on a file another process appends to
+    // is not reliable across platforms, and a missed notification delays readiness
+    // until exit. 250 ms costs nothing and cannot miss a write.
+    this.pollTimer = setInterval(() => { this.drain() }, 250)
+
     child.on('error', (error) => {
       log('host', 'spawn error: ' + error.message)
       this.child = null
       this.publish({ status: 'failed', url: null, pid: null, error: error.message })
     })
     child.on('exit', (code, signal) => {
+      this.drain()
       log('host', 'exit code=' + String(code) + ' signal=' + String(signal))
       this.child = null
-      const status = this.state.status === 'ready' ? 'stopped' : 'failed'
-      this.publish({ status, url: null, pid: null, error: code === 0 ? null : 'host exited (' + String(code) + ')' })
+      this.stopPolling()
+      const expected = this.stopping || code === 0
+      const status = this.state.status === 'ready' || this.stopping ? 'stopped' : 'failed'
+      this.publish({ status, url: null, pid: null, error: expected ? null : 'host exited (' + String(code) + ')' })
     })
     return this.state
   }
@@ -80,8 +106,12 @@ export class HostSupervisor {
   /** MUST-9: bounded, and never blocks the shell quit path. */
   async stop(): Promise<void> {
     const child = this.child
-    if (child === null) return
+    if (child === null) {
+      this.stopPolling()
+      return
+    }
     this.child = null
+    this.stopping = true
     await new Promise<void>((resolvePromise) => {
       let settled = false
       const done = (): void => { if (!settled) { settled = true; resolvePromise() } }
@@ -89,6 +119,30 @@ export class HostSupervisor {
       child.once('exit', () => { clearTimeout(timer); done() })
       kill(child, 'SIGTERM')
     })
+    this.stopPolling()
+  }
+
+  private stopPolling(): void {
+    if (this.pollTimer !== null) {
+      clearInterval(this.pollTimer)
+      this.pollTimer = null
+    }
+  }
+
+/** Read only the bytes appended since the previous drain. */
+  private drain(): void {
+    try {
+      const size = statSync(this.logPath).size
+      if (size <= this.readOffset) return
+      const buffer = Buffer.alloc(size - this.readOffset)
+      const fd = openSync(this.logPath, 'r')
+      readSync(fd, buffer, 0, buffer.length, this.readOffset)
+      closeSync(fd)
+      this.readOffset = size
+      this.consume(buffer.toString())
+    } catch (error) {
+      log('host', 'drain failed: ' + (error as Error).message)
+    }
   }
 
   private consume(text: string): void {
@@ -98,7 +152,7 @@ export class HostSupervisor {
       log('host', trimmed)
       const match = WEB_URL.exec(trimmed)
       if (match !== null && this.state.status !== 'ready') {
-        this.publish({ status: 'ready', url: match[1] ?? null, pid: this.child?.pid ?? null, error: null })
+        this.publish({ status: 'ready', url: match[1] ?? null, error: null })
       }
     }
   }
@@ -109,7 +163,7 @@ export class HostSupervisor {
   }
 }
 
-function kill(child: ChildProcessWithoutNullStreams, signal: NodeJS.Signals): void {
+function kill(child: ChildProcess, signal: NodeJS.Signals): void {
   try {
     child.kill(signal)
   } catch (error) {

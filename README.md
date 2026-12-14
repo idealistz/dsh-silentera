@@ -4,53 +4,66 @@
 
 ## 定位
 
-- 内核不动：413 个 `@deepseek-ai/dsh-*` 包原样依赖，锁死版本。
+- 内核不动：413 个 `@deepseek-ai/dsh-*` 包原样依赖，锁死版本（实测已在公网 npm：`0.3.0-rc.1` / `rc.2`）。
 - 壳自研：Electron 主进程负责窗口、IPC 校验、宿主生命周期、优雅退出。
-- 差异化轴：插件签名与能力清单、安装期隔离、能力粒度装配、插件健康可观测（详见 `docs/BUILD-PLAN.md`）。
+- 差异化轴：插件签名与能力清单、安装期隔离、能力粒度装配、插件健康可观测（见 `docs/BUILD-PLAN.md`）。
 
-## 现在的状态（v0.0.1 骨架）
+## 现在的状态（v0.0.2）
 
 | 能力 | 状态 |
 |---|---|
-| 单实例锁 | 已实现（`app.requestSingleInstanceLock`） |
-| 独立数据根 | 已实现（`DSH_DEKTOP_HOME`，默认 `~/.dsh-dektop`） |
-| 宿主监护 | 已实现（spawn 官方 `dsh` CLI，SIGTERM→5s→SIGKILL） |
-| 就绪探测 | 已实现（从宿主 stdout 捕获 `http://127.0.0.1:<port>`） |
-| 窗口与 preload | 已实现（`contextIsolation` + `sandbox` + 无 nodeIntegration） |
-| IPC 信任 | 已实现（仅接受主窗口 webContents） |
-| 优雅退出 | 已实现（有界 5 秒） |
+| 单实例锁 | 已实现 |
+| 独立数据根 | 已实现（`DSH_DEKTOP_HOME`，默认 `~/.dsh-dektop`，不碰用户的 `~/.dsh`） |
+| 宿主监护 | 已实现（spawn 官方 `dsh` CLI；SIGTERM → 5s → SIGKILL） |
+| 宿主 stdio | **落文件** `logs/host.log`（不走管道；无背压、留痕可查） |
+| 就绪探测 | **250ms 轮询**该文件提取 `http://127.0.0.1:<port>/?token=…` |
+| 端口 | 传 `--port 0` 取临时端口，避免与用户自起的 web 宿主抢 3080 |
+| 窗口与 preload | `contextIsolation` + `sandbox` + 无 `nodeIntegration` + 无 `webviewTag` |
+| IPC 信任 | 只接受主窗口 `webContents` |
+| 优雅退出 | 有界 5 秒 |
 | profile 编排 / 更新器 / 市场 / 签名 | 未实现（P1 之后） |
 
 ## 开发
 
 ```bash
 npm install
-npm run build      # esbuild: 主进程 + preload + 渲染占位页
-npm run typecheck  # tsc --noEmit
-npm start          # electron .
+npm run build       # tsc 编译 main/preload + 拷贝占位页到 dist/
+npm run typecheck   # tsc --noEmit
+npm run smoke -- <dsh bin 路径> <dataRoot>   # 进程级冒烟：不需要窗口
+npm start           # electron .（会在桌面开窗口）
 ```
 
-环境变量：
+**实测（本机 2026-12-14）**：宿主 `starting → ready` **5.5 秒**（含首次创建 profile）；`stop`（SIGTERM → 退出）**27 ms**；就绪 URL 形如 `http://127.0.0.1:61252/?token=…`。
+
+## 环境变量
 
 | 变量 | 作用 | 默认 |
 |---|---|---|
-| `DSH_DEKTOP_HOME` | 数据根（内含 profiles/ 与 logs/） | `~/.dsh-dektop` |
-| `DSH_DEKTOP_PROFILE` | 要启动的 profile 名（**不可用 `desktop`**，官方 CLI 会拒绝） | `dektop` |
+| `DSH_DEKTOP_HOME` | 数据根（`profiles/` 与 `logs/`） | `~/.dsh-dektop` |
+| `DSH_DEKTOP_PROFILE` | 要启动的 profile（**不可用 `desktop`**，官方 CLI 会拒绝） | `dektop` |
 | `DSH_DEKTOP_TEMPLATE` | profile 不存在时用哪个官方模板初始化 | `web` |
+| `DSH_DEKTOP_BIN` | 覆盖宿主 bin 路径（开发时指向别处内核） | 包内解析 |
 
 ## 结构
 
 ```
-src/main/index.ts            应用入口：单实例、窗口、IPC、退出
-src/main/host-supervisor.ts   宿主进程：spawn / 就绪 / 有界关闭
-src/main/data-root.ts         数据根与 profiles 目录
-src/main/logger.ts            文件日志（<dataRoot>/logs/shell.log）
+src/main/index.ts            应用入口：单实例 / 窗口 / IPC / 退出
+src/main/host-supervisor.ts   宿主：spawn / 文件 stdio / 轮询就绪 / 有界关闭
+src/main/profiles.ts          声明式 shell patch 层（dektop.patch.yml）与 profile 列表
+src/main/data-root.ts         数据根
+src/main/logger.ts            <dataRoot>/logs/shell.log
 src/preload/index.ts          contextBridge 白名单
-src/shared/ipc.ts             通道名与载荷类型
-src/renderer/index.html       宿主就绪前的占位页
+src/shared/ipc.ts             通道与类型
+src/renderer/index.html       就绪前的占位页
+src/dev/smoke-host.ts         进程级冒烟（无窗口）
 ```
 
 ## 与官方的边界
 
-壳只通过**进程边界**与内核交互：spawn `dsh` CLI、读它的 stdout、加载它给出的 URL。
-不直接读内核内存、不 import 内核内部模块 —— 这条边界是将来换壳（Tauri 等）或换内核版本的前提。
+壳只通过**进程边界**与内核交互：spawn `dsh` CLI、读它写到文件里的输出、加载它给出的 URL。
+不直接读内核内存、不 import 内核内部模块 —— 这条边界是将来换壳或升级内核版本的前提。
+
+## 已知约束
+
+- 本 agent 运行环境**无法打开图形窗口**（`electron.exe` 图形模式退出码 3，node 模式正常），因此窗口冒烟必须在本机手动 `npm start` 验证；进程级行为已由 `npm run smoke` 覆盖。
+- `@deepseek-ai/dsh` 声明 `engines.node: ^24.22.3 || >=26.13.1`；系统 node 为 24.13.0（低于要求），Electron 45 内置 node 为 **24.23.0**（满足）。打包时必须用后者。
