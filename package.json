@@ -1,0 +1,27 @@
+{
+  "name": "dsh-dektop",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Independent desktop shell for the DeepSeek Harness plugin core (Electron + official @deepseek-ai/dsh packages).",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "dist/main/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.3.0-rc.1"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.7.3",
+    "@types/node": "^22.13.1"
+  }
+}
