@@ -4,10 +4,11 @@ import { join } from 'node:path'
 import { resolveDataRoot } from './data-root'
 import { HostSupervisor } from './host-supervisor'
 import { log, openLogger } from './logger'
-import { assertProfileName, ensureShellPatch } from './profiles'
-import { IPC, type HostState } from '../shared/ipc'
+import { assertProfileName, ensureShellPatch, listProfiles } from './profiles'
+import { readSettings, writeSettings } from './settings'
+import { IPC, type HostState, type ProfilesSnapshot } from '../shared/ipc'
 
-const PROFILE = (process.env['SILENTERA_PROFILE'] ?? 'deck').trim()
+const DEFAULT_PROFILE = (process.env['SILENTERA_PROFILE'] ?? 'deck').trim()
 const TEMPLATE = (process.env['SILENTERA_TEMPLATE'] ?? 'web').trim() || null
 
 if (!app.requestSingleInstanceLock()) {
@@ -17,16 +18,19 @@ if (!app.requestSingleInstanceLock()) {
 
 const dataRoot = resolveDataRoot()
 openLogger(dataRoot)
-assertProfileName(PROFILE)
 const patchPath = ensureShellPatch(dataRoot)
 const binPath = resolveHostBin()
-log('shell', 'data root ' + dataRoot)
-log('shell', 'host bin ' + binPath)
-log('shell', 'shell patch ' + patchPath)
 
-const supervisor = new HostSupervisor({ dataRoot, profile: PROFILE, template: TEMPLATE, binPath, patchPath })
+let currentProfile = readSettings(dataRoot).profile ?? DEFAULT_PROFILE
+assertProfileName(currentProfile)
+let supervisor: HostSupervisor | null = null
 let mainWindow: BrowserWindow | null = null
 let quitting = false
+
+log('shell', `data root ${dataRoot}`)
+log('shell', `host bin ${binPath}`)
+log('shell', `shell patch ${patchPath}`)
+log('shell', `profile ${currentProfile}`)
 
 app.on('second-instance', () => {
   if (mainWindow === null) return
@@ -37,14 +41,7 @@ app.on('second-instance', () => {
 app.whenReady().then(() => {
   mainWindow = createWindow()
   registerIpc()
-  supervisor.onState((state) => {
-    if (mainWindow === null || mainWindow.isDestroyed()) return
-    mainWindow.webContents.send(IPC.stateEvent, state)
-    if (state.status === 'ready' && state.url !== null) {
-      void loadHostUi(mainWindow, state.url)
-    }
-  })
-  supervisor.start()
+  startHost(currentProfile)
 }).catch((error: unknown) => {
   log('shell', 'ready failed: ' + String(error))
 })
@@ -56,10 +53,24 @@ app.on('before-quit', (event) => {
   quitting = true
   event.preventDefault()
   void (async () => {
-    await supervisor.stop()
+    await supervisor?.stop()
     app.exit(0)
   })()
 })
+
+/** ONE host at a time: switching profiles stops the previous host first. */
+function startHost(profile: string): HostState {
+  const previous = supervisor
+  supervisor = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPath })
+  supervisor.onState((state) => {
+    if (mainWindow === null || mainWindow.isDestroyed()) return
+    mainWindow.webContents.send(IPC.stateEvent, state)
+    if (state.status === 'ready' && state.url !== null) void loadHostUi(mainWindow, state.url)
+  })
+  const started = supervisor.start()
+  if (previous !== null) void previous.stop()
+  return started
+}
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -97,25 +108,51 @@ async function loadHostUi(window: BrowserWindow, url: string): Promise<void> {
   }
 }
 
-/** MUST-5: only the shell own renderer may drive IPC. */
+/** MUST-5: only this renderer may drive IPC. */
 function assertTrusted(event: Electron.IpcMainInvokeEvent): void {
   if (mainWindow === null || event.sender !== mainWindow.webContents) {
     throw new Error('untrusted ipc sender')
   }
 }
 
+function snapshot(): ProfilesSnapshot {
+  const known = listProfiles(dataRoot)
+  const names = new Set(known.map((entry) => entry.name))
+  names.add(currentProfile)
+  const profiles = Array.from(names).map((name) => ({
+    name,
+    initialized: known.some((entry) => entry.name === name && entry.initialized),
+    current: name === currentProfile,
+  }))
+  return { current: currentProfile, profiles, template: TEMPLATE }
+}
+
 function registerIpc(): void {
   ipcMain.handle(IPC.getState, (event): HostState => {
     assertTrusted(event)
-    return supervisor.getState()
+    return supervisor?.getState() ?? { status: 'idle', url: null, pid: null, error: null, updatedAt: Date.now() }
   })
   ipcMain.handle(IPC.restart, async (event): Promise<HostState> => {
     assertTrusted(event)
-    return supervisor.restart()
+    return startHost(currentProfile)
   })
   ipcMain.handle(IPC.quit, (event): void => {
     assertTrusted(event)
     app.quit()
+  })
+  ipcMain.handle(IPC.profiles, (event): ProfilesSnapshot => {
+    assertTrusted(event)
+    return snapshot()
+  })
+  ipcMain.handle(IPC.selectProfile, (event, name: unknown): ProfilesSnapshot => {
+    assertTrusted(event)
+    if (typeof name !== 'string' || name.length === 0) throw new Error('invalid profile name')
+    assertProfileName(name)
+    currentProfile = name
+    writeSettings(dataRoot, { profile: name })
+    log('shell', 'profile switched to ' + name)
+    startHost(name)
+    return snapshot()
   })
 }
 

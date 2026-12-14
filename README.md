@@ -23,6 +23,8 @@
 | 窗口与 preload | `contextIsolation` + `sandbox` + 无 `nodeIntegration` + 无 `webviewTag` |
 | IPC 信任 | 只接受主窗口 `webContents` |
 | 优雅退出 | 有界 5 秒 |
+| profile 列表与切换 | 已实现（`settings.json` 持久化选择；切换即停旧宿主再起新宿主） |
+| 声明式壳补丁层 | 已实现（`deck.patch.yml` 首次创建、永不覆盖；启动时 `--patch` 注入） |
 | profile 编排 / 更新器 / 市场 / 签名 | 未实现（P1 之后） |
 
 ## 开发
