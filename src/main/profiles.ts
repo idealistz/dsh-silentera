@@ -56,12 +56,27 @@ export function ensureShellPatch(dataRoot: string): string {
   return path
 }
 
+/**
+ * The shell's own layer: static YAML only. No !!js expressions, because a
+ * config the user can read on disk must be a config nobody evaluates.
+ */
 function shellPatchText(): string {
   const lines = [
     '# DSH SilentEra shell layer. Applied on every boot via --patch, after the',
     '# bundle layers and the profile own layer. Declarative only: id-targeted',
-    '# overrides, disables and inserts. Behaviour belongs in a plugin, not here.',
-    '[]',
+    '# rows, no !!js expressions. Edit freely; the shell never rewrites this file.',
+    '',
+    '# The product carries no telemetry: the kernel default ships an OTLP exporter',
+    '# pointed at a vendor endpoint (dsh-base: session-telemetry-otel), so the shell',
+    '# layer turns that row off by id.',
+    '- id: session-telemetry-otel',
+    '  disabled: true',
+    '',
+    '# Local-only by construction: the web transport accepts the listener bind and',
+    '# no extra authorities, so a stale trusted host can never survive a boot.',
+    '- id: connection',
+    '  config:',
+    '    trustedHosts: []',
     '',
   ]
   return lines.join('\n')

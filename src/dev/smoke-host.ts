@@ -1,24 +1,30 @@
 /**
  * Process-level smoke test: exercises the real HostSupervisor against a real dsh
  * CLI, with no Electron window (this environment cannot open one).
+ * Usage: smoke-host <binPath> <dataRoot> [profile]
  */
 import { HostSupervisor } from '../main/host-supervisor'
+import { ensureShellPatch } from '../main/profiles'
 
 const binPath = process.argv[2] ?? ''
 const dataRoot = process.argv[3] ?? '.smoke-home'
+const profile = process.argv[4] ?? 'deck'
 const nodeExecPath = process.env['ELECTRON_NODE']
 
 if (binPath.length === 0) {
-  console.error('usage: smoke-host <binPath> <dataRoot>')
+  console.error('usage: smoke-host <binPath> <dataRoot> [profile]')
   process.exit(2)
 }
+
+const patchPath = ensureShellPatch(dataRoot)
+process.stdout.write('PATCH ' + patchPath + '\n')
 
 const supervisor = new HostSupervisor({
   dataRoot,
   binPath,
-  profile: 'deck',
+  profile,
   template: 'web',
-  patchPath: null,
+  patchPath,
   ...(nodeExecPath === undefined ? {} : { nodeExecPath }),
 })
 
