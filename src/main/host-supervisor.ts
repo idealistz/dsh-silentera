@@ -51,7 +51,7 @@ export class HostSupervisor {
     log('host', 'spawn ' + JSON.stringify({ profile: this.options.profile, bin: this.options.binPath, args }))
     const child = spawn(process.execPath, [this.options.binPath, ...args], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOME: this.options.dataRoot },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     })
     this.child = child
     this.publish({ status: 'starting', url: null, pid: child.pid ?? null, error: null })
