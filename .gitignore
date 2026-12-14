@@ -2,6 +2,11 @@ node_modules/
 dist/
 out/
 *.log
-.DSH_HOME/
+*.pem
+*.key
+.secrets/
+.smoke-home/
+.smoke*.txt
+.smoke*.log
 .env
 .env.local
