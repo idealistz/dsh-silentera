@@ -12,7 +12,7 @@ import { join } from 'node:path'
  * with --patch, and it is never rewritten after creation.
  */
 
-export const SHELL_PATCH_FILE = 'dektop.patch.yml'
+export const SHELL_PATCH_FILE = 'deck.patch.yml'
 
 export interface ProfileInfo {
   name: string
@@ -58,7 +58,7 @@ export function ensureShellPatch(dataRoot: string): string {
 
 function shellPatchText(): string {
   const lines = [
-    '# DSH Dektop shell layer. Applied on every boot via --patch, after the',
+    '# Harness Deck shell layer. Applied on every boot via --patch, after the',
     '# bundle layers and the profile own layer. Declarative only: id-targeted',
     '# overrides, disables and inserts. Behaviour belongs in a plugin, not here.',
     '[]',

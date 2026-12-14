@@ -16,7 +16,7 @@ if (binPath.length === 0) {
 const supervisor = new HostSupervisor({
   dataRoot,
   binPath,
-  profile: 'dektop',
+  profile: 'deck',
   template: 'web',
   patchPath: null,
   ...(nodeExecPath === undefined ? {} : { nodeExecPath }),

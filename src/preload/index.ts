@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { IPC, type DektopBridge, type HostState } from '../shared/ipc'
+import { IPC, type HarnessDeckBridge, type HostState } from '../shared/ipc'
 
-const bridge: DektopBridge = {
+const bridge: HarnessDeckBridge = {
   getState: () => ipcRenderer.invoke(IPC.getState) as Promise<HostState>,
   onState: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, state: HostState): void => listener(state)
@@ -12,4 +12,4 @@ const bridge: DektopBridge = {
   quit: () => ipcRenderer.invoke(IPC.quit) as Promise<void>,
 }
 
-contextBridge.exposeInMainWorld('dektop', bridge)
+contextBridge.exposeInMainWorld('deck', bridge)

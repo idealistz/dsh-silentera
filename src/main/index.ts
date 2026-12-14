@@ -7,8 +7,8 @@ import { log, openLogger } from './logger'
 import { assertProfileName, ensureShellPatch } from './profiles'
 import { IPC, type HostState } from '../shared/ipc'
 
-const PROFILE = (process.env['DSH_DEKTOP_PROFILE'] ?? 'dektop').trim()
-const TEMPLATE = (process.env['DSH_DEKTOP_TEMPLATE'] ?? 'web').trim() || null
+const PROFILE = (process.env['HARNESS_DECK_PROFILE'] ?? 'deck').trim()
+const TEMPLATE = (process.env['HARNESS_DECK_TEMPLATE'] ?? 'web').trim() || null
 
 if (!app.requestSingleInstanceLock()) {
   process.stdout.write('another instance already owns the shell; exiting\n')
@@ -68,7 +68,7 @@ function createWindow(): BrowserWindow {
     minWidth: 900,
     minHeight: 600,
     show: false,
-    title: 'DSH Dektop',
+    title: 'Harness Deck',
     backgroundColor: '#111214',
     webPreferences: {
       preload: join(__dirname, '..', 'preload', 'index.js'),
@@ -120,7 +120,7 @@ function registerIpc(): void {
 }
 
 function resolveHostBin(): string {
-  const override = process.env['DSH_DEKTOP_BIN']?.trim()
+  const override = process.env['HARNESS_DECK_BIN']?.trim()
   if (override !== undefined && override.length > 0 && existsSync(override)) return override
   const candidates = [
     join(app.getAppPath(), 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
@@ -129,5 +129,5 @@ function resolveHostBin(): string {
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate
   }
-  throw new Error('@deepseek-ai/dsh is not installed; set DSH_DEKTOP_BIN or run npm install')
+  throw new Error('@deepseek-ai/dsh is not installed; set HARNESS_DECK_BIN or run npm install')
 }

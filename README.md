@@ -1,4 +1,4 @@
-# DSH Dektop
+# Harness Deck
 
 一款**独立桌面壳**：复用官方 `@deepseek-ai/dsh` 插件化内核，外壳（窗口、IPC、宿主监护、profile、更新、分发）全部自研。
 
@@ -13,7 +13,7 @@
 | 能力 | 状态 |
 |---|---|
 | 单实例锁 | 已实现 |
-| 独立数据根 | 已实现（`DSH_DEKTOP_HOME`，默认 `~/.dsh-dektop`，不碰用户的 `~/.dsh`） |
+| 独立数据根 | 已实现（`HARNESS_DECK_HOME`，默认 `~/.harness-deck`，不碰用户的 `~/.dsh`） |
 | 宿主监护 | 已实现（spawn 官方 `dsh` CLI；SIGTERM → 5s → SIGKILL） |
 | 宿主 stdio | **落文件** `logs/host.log`（不走管道；无背压、留痕可查） |
 | 就绪探测 | **250ms 轮询**该文件提取 `http://127.0.0.1:<port>/?token=…` |
@@ -39,17 +39,17 @@ npm start           # electron .（会在桌面开窗口）
 
 | 变量 | 作用 | 默认 |
 |---|---|---|
-| `DSH_DEKTOP_HOME` | 数据根（`profiles/` 与 `logs/`） | `~/.dsh-dektop` |
-| `DSH_DEKTOP_PROFILE` | 要启动的 profile（**不可用 `desktop`**，官方 CLI 会拒绝） | `dektop` |
-| `DSH_DEKTOP_TEMPLATE` | profile 不存在时用哪个官方模板初始化 | `web` |
-| `DSH_DEKTOP_BIN` | 覆盖宿主 bin 路径（开发时指向别处内核） | 包内解析 |
+| `HARNESS_DECK_HOME` | 数据根（`profiles/` 与 `logs/`） | `~/.harness-deck` |
+| `HARNESS_DECK_PROFILE` | 要启动的 profile（**不可用 `desktop`**，官方 CLI 会拒绝） | `deck` |
+| `HARNESS_DECK_TEMPLATE` | profile 不存在时用哪个官方模板初始化 | `web` |
+| `HARNESS_DECK_BIN` | 覆盖宿主 bin 路径（开发时指向别处内核） | 包内解析 |
 
 ## 结构
 
 ```
 src/main/index.ts            应用入口：单实例 / 窗口 / IPC / 退出
 src/main/host-supervisor.ts   宿主：spawn / 文件 stdio / 轮询就绪 / 有界关闭
-src/main/profiles.ts          声明式 shell patch 层（dektop.patch.yml）与 profile 列表
+src/main/profiles.ts          声明式 shell patch 层（deck.patch.yml）与 profile 列表
 src/main/data-root.ts         数据根
 src/main/logger.ts            <dataRoot>/logs/shell.log
 src/preload/index.ts          contextBridge 白名单

@@ -1,5 +1,5 @@
 {
-  "name": "dsh-dektop",
+  "name": "harness-deck",
   "version": "0.0.2",
   "private": true,
   "description": "Independent desktop shell for the DeepSeek Harness plugin core (Electron + official @deepseek-ai/dsh packages).",

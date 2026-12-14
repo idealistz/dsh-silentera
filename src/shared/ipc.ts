@@ -1,9 +1,9 @@
 /** Channels and payloads shared by the Electron main process, preload and (later) a renderer bridge. */
 export const IPC = {
-  getState: 'dektop:get-state',
-  stateEvent: 'dektop:state',
-  restart: 'dektop:restart',
-  quit: 'dektop:quit',
+  getState: 'deck:get-state',
+  stateEvent: 'deck:state',
+  restart: 'deck:restart',
+  quit: 'deck:quit',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -17,7 +17,7 @@ export interface HostState {
   updatedAt: number
 }
 
-export interface DektopBridge {
+export interface HarnessDeckBridge {
   getState(): Promise<HostState>
   onState(listener: (state: HostState) => void): () => void
   restart(): Promise<HostState>
