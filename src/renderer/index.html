@@ -49,6 +49,14 @@
   <h2>快照（作者文件，可一键恢复）<span class="muted" id="snap-summary"></span></h2>
   <div id="snapshots" class="scroller"></div>
 
+  <h2>命令面板<span class="muted">（壳自己执行，输出落盘）</span></h2>
+  <div style="display:flex;gap:8px;margin-top:6px">
+    <input id="cmd" placeholder="例如 Get-Date / npm -v"
+      style="flex:1;padding:5px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb" />
+    <button id="run-cmd">运行</button>
+  </div>
+  <pre id="cmd-out" style="margin-top:8px;max-height:200px;overflow:auto;background:#0d0f11;border:1px solid #23262b;border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap"></pre>
+
   <h2>安装插件（事务化：失败自动回滚）</h2>
   <div style="display:flex;gap:8px;margin-top:6px">
     <input id="spec" placeholder="包名@版本，例如 @deepseek-ai/dsh-experimental-plugin-market-bundle@0.3.0-rc.1"
@@ -254,6 +262,15 @@
       statusEl.className = ''
       statusEl.textContent = '已备份到 ' + path
       loadSnapshots()
+    })
+    document.getElementById('run-cmd').addEventListener('click', async () => {
+      const input = document.getElementById('cmd')
+      const command = input.value.trim()
+      const out = document.getElementById('cmd-out')
+      if (!command) return
+      out.textContent = '$ ' + command + '\n…'
+      const result = await window.deck.runCommand(command)
+      out.textContent = '$ ' + command + '\n' + (result.out || '') + (result.err ? '\n[stderr]\n' + result.err : '') + '\n[exit ' + result.code + ' · ' + result.ms + ' ms]'
     })
     document.getElementById('check-update').addEventListener('click', async () => {
       const status = await window.deck.checkUpdate()

@@ -45,6 +45,7 @@ const mock = [
   "    backups: async () => [{ path: 'p1', name: '2026-12-14T18-53-50-033Z', files: 4 }, { path: 'p2', name: '2026-12-14T18-20-11-001Z', files: 3 }],",
   '    restoreBackup: async () => \'safety-snapshot\',',
   "    checkUpdate: async () => ({ current: '0.0.2', latest: null, hasUpdate: false, url: null, message: '未配置更新源' }),",
+  "    runCommand: async (cmd) => ({ code: 0, out: '2026-12-15T03:12:51+08:00\\n', err: '', ms: 1447, logPath: 'logs/cmd-1797272982329.log', command: cmd }),",
   '  };',
 ].join('\n')
 

@@ -14,6 +14,6 @@
 | 2 | 数据目录选择 / 迁移 / 备份 | `data-directory.ts` `data-backup.ts` `program-directory.ts` | 待做 |
 | 3 | 更新检查（无签名先只提示） | `update-*.ts` + `update-checker` | 待做 |
 | 3 | 恢复/回滚（配置 + 安装事务） | `NextRecovery` | 部分（安装事务已做） |
-| 4 | 内建终端面板 | `desktop-terminal.ts` + 平台脚本 | 待做 |
+| 4 | 命令面板（非交互 PTY） | `desktop-terminal.ts` | 已完成（PTY 待做） |
 | 4 | 局域网访问（HTTPS + trustedHosts） | `lan-*.ts` | 待做 |
 | 3 | 开机自启 / 单实例参数转发 | `single-instance.ts` | 待做 |

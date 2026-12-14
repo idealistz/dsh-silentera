@@ -17,6 +17,7 @@ export const IPC = {
   backups: 'deck:backups',
   restoreBackup: 'deck:restore-backup',
   checkUpdate: 'deck:check-update',
+  runCommand: 'deck:run-command',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -90,6 +91,14 @@ export interface UpdateStatus {
   message: string
 }
 
+export interface CommandResult {
+  code: number | null
+  out: string
+  err: string
+  ms: number
+  logPath: string
+}
+
 export interface DeckBridge {
   getState(): Promise<HostState>
   onState(listener: (state: HostState) => void): () => void
@@ -108,4 +117,5 @@ export interface DeckBridge {
   backups(): Promise<Array<{ path: string; name: string; files: number }>>
   restoreBackup(path: string): Promise<string>
   checkUpdate(): Promise<UpdateStatus>
+  runCommand(command: string): Promise<CommandResult>
 }

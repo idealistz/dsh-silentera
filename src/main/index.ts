@@ -11,6 +11,7 @@ import { log, openLogger } from './logger'
 import { assertProfileName, cloneProfile, createProfile, deleteProfile, ensureShellPatch, listProfiles } from './profiles'
 import { backupData, listBackups, restoreBackup } from './backup'
 import { installBundle } from './install-transaction'
+import { runCommand } from './shell-runner'
 import { checkForUpdate } from './updates'
 import { describePlugins } from './plugins'
 import { installApplicationMenu } from './menu'
@@ -290,6 +291,12 @@ function registerIpc(): void {
   ipcMain.handle(IPC.checkUpdate, async (event) => {
     assertTrusted(event)
     return checkForUpdate(app.getVersion())
+  })
+  ipcMain.handle(IPC.runCommand, async (event, command: unknown) => {
+    assertTrusted(event)
+    if (typeof command !== 'string' || command.trim().length === 0) throw new Error('invalid command')
+    log('terminal', 'run: ' + command)
+    return runCommand({ dataRoot, command, cwd: app.getAppPath() })
   })
   ipcMain.handle(IPC.installPlugin, async (event, spec: unknown): Promise<InstallResult> => {
     assertTrusted(event)
