@@ -10,6 +10,10 @@ export const IPC = {
   setCapability: 'deck:set-capability',
   setPresetCapability: 'deck:set-preset-capability',
   installPlugin: 'deck:install-plugin',
+  profileCreate: 'deck:profile-create',
+  profileDelete: 'deck:profile-delete',
+  profileClone: 'deck:profile-clone',
+  backup: 'deck:backup',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -86,4 +90,8 @@ export interface DeckBridge {
   setCapability(id: string, disabled: boolean): Promise<CapabilitySnapshot>
   setPresetCapability(preset: string, pluginId: string, disabled: boolean): Promise<CapabilitySnapshot>
   installPlugin(spec: string): Promise<InstallResult>
+  createProfile(name: string): Promise<ProfilesSnapshot>
+  deleteProfile(name: string): Promise<ProfilesSnapshot>
+  cloneProfile(from: string, to: string): Promise<ProfilesSnapshot>
+  backup(): Promise<string>
 }

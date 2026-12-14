@@ -8,7 +8,8 @@ import { readState, setHostSwitch, setPresetSwitch } from './capability-state'
 import { resolveDataRoot } from './data-root'
 import { HostSupervisor } from './host-supervisor'
 import { log, openLogger } from './logger'
-import { assertProfileName, ensureShellPatch, listProfiles } from './profiles'
+import { assertProfileName, cloneProfile, createProfile, deleteProfile, ensureShellPatch, listProfiles } from './profiles'
+import { backupData } from './backup'
 import { installBundle } from './install-transaction'
 import { describePlugins } from './plugins'
 import { installApplicationMenu } from './menu'
@@ -244,6 +245,34 @@ function registerIpc(): void {
     log('shell', 'profile switched to ' + name)
     startHost(name)
     return profilesSnapshot()
+  })
+  ipcMain.handle(IPC.profileCreate, (event, name: unknown): ProfilesSnapshot => {
+    assertTrusted(event)
+    if (typeof name !== 'string') throw new Error('invalid profile name')
+    createProfile(dataRoot, name)
+    log('shell', 'profile created ' + name)
+    return profilesSnapshot()
+  })
+  ipcMain.handle(IPC.profileDelete, (event, name: unknown): ProfilesSnapshot => {
+    assertTrusted(event)
+    if (typeof name !== 'string') throw new Error('invalid profile name')
+    if (name === currentProfile) throw new Error('当前 profile 不能删除')
+    deleteProfile(dataRoot, name)
+    log('shell', 'profile deleted ' + name)
+    return profilesSnapshot()
+  })
+  ipcMain.handle(IPC.profileClone, (event, from: unknown, to: unknown): ProfilesSnapshot => {
+    assertTrusted(event)
+    if (typeof from !== 'string' || typeof to !== 'string') throw new Error('invalid profile names')
+    cloneProfile(dataRoot, from, to)
+    log('shell', 'profile cloned ' + from + ' -> ' + to)
+    return profilesSnapshot()
+  })
+  ipcMain.handle(IPC.backup, (event): string => {
+    assertTrusted(event)
+    const target = backupData(dataRoot)
+    log('shell', 'backup written ' + target)
+    return target
   })
   ipcMain.handle(IPC.installPlugin, async (event, spec: unknown): Promise<InstallResult> => {
     assertTrusted(event)

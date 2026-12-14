@@ -37,6 +37,11 @@ const mock = [
   '    capabilities: async () => (' + snapshot + '),',
   '    setCapability: async () => (' + snapshot + '),',
   '    setPresetCapability: async () => (' + snapshot + '),',
+  '    installPlugin: async () => ({ ok: true, spec: \'x\', rolledBack: false, lines: [\'stub\'] }),',
+  '    createProfile: async () => (' + snapshot + '),',
+  '    deleteProfile: async () => (' + snapshot + '),',
+  '    cloneProfile: async () => (' + snapshot + '),',
+  '    backup: async () => \'F:/00.project/01-DSH-DEKTOP/.mock-home/backups/2026-12-14T18-53-50-033Z\',',
   '  };',
 ].join('\n')
 

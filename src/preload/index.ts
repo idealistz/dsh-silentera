@@ -17,6 +17,10 @@ const bridge: DeckBridge = {
   setCapability: (id: string, disabled: boolean) => ipcRenderer.invoke(IPC.setCapability, id, disabled) as Promise<CapabilitySnapshot>,
   setPresetCapability: (preset: string, pluginId: string, disabled: boolean) => ipcRenderer.invoke(IPC.setPresetCapability, preset, pluginId, disabled) as Promise<CapabilitySnapshot>,
   installPlugin: (spec: string) => ipcRenderer.invoke(IPC.installPlugin, spec) as Promise<InstallResult>,
+  createProfile: (name: string) => ipcRenderer.invoke(IPC.profileCreate, name) as Promise<ProfilesSnapshot>,
+  deleteProfile: (name: string) => ipcRenderer.invoke(IPC.profileDelete, name) as Promise<ProfilesSnapshot>,
+  cloneProfile: (from: string, to: string) => ipcRenderer.invoke(IPC.profileClone, from, to) as Promise<ProfilesSnapshot>,
+  backup: () => ipcRenderer.invoke(IPC.backup) as Promise<string>,
 }
 
 contextBridge.exposeInMainWorld('deck', bridge)

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
@@ -28,6 +28,37 @@ export function assertProfileName(name: string): void {
   if (!/^[a-z0-9_-]+$/u.test(name)) throw new Error('invalid profile name: ' + name)
   if (name.toLowerCase() === 'desktop') {
     throw new Error('profile name desktop is reserved by the official CLI')
+  }
+}
+
+/** Create an empty profile directory; the official CLI fills it on first boot. */
+export function createProfile(dataRoot: string, name: string): void {
+  assertProfileName(name)
+  const dir = profileDirectory(dataRoot, name)
+  if (existsSync(dir)) throw new Error('profile already exists: ' + name)
+  mkdirSync(dir, { recursive: true })
+}
+
+/** Delete a profile. node_modules goes with it, which is what a user expects. */
+export function deleteProfile(dataRoot: string, name: string): void {
+  assertProfileName(name)
+  const dir = profileDirectory(dataRoot, name)
+  if (!existsSync(dir)) throw new Error('no such profile: ' + name)
+  rmSync(dir, { recursive: true, force: true })
+}
+
+/** Copy a profile's authored files only (never node_modules, which can be GBs). */
+export function cloneProfile(dataRoot: string, from: string, to: string): void {
+  assertProfileName(to)
+  const source = profileDirectory(dataRoot, from)
+  const target = profileDirectory(dataRoot, to)
+  if (!existsSync(source)) throw new Error('no such profile: ' + from)
+  if (existsSync(target)) throw new Error('profile already exists: ' + to)
+  mkdirSync(target, { recursive: true })
+  for (const name of readdirSync(source, { withFileTypes: true })) {
+    if (!name.isFile()) continue
+    if (!name.name.endsWith('.json') && !name.name.endsWith('.yml') && !name.name.endsWith('.yaml')) continue
+    copyFileSync(join(source, name.name), join(target, name.name))
   }
 }
 

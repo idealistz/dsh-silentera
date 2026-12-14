@@ -31,6 +31,11 @@
 
   <h2>Profile</h2>
   <div id="profiles"></div>
+  <div style="display:flex;gap:8px;margin-top:8px">
+    <input id="new-profile" placeholder="新 profile 名称（例如 sandbox）"
+      style="flex:1;padding:5px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb" />
+    <button id="create-profile">新建</button>
+  </div>
 
   <h2>Preset（官方装配单位）<span class="muted" id="preset-summary"></span></h2>
   <div id="presets"></div>
@@ -53,6 +58,7 @@
   <div style="margin-top:12px;display:flex;gap:8px">
     <button id="reload-caps">加载能力清单</button>
     <button id="restart">重启宿主</button>
+    <button id="backup">备份数据</button>
     <button id="quit">退出</button>
   </div>
 </div>
@@ -79,7 +85,24 @@
         renderProfiles()
         caps = null; presetsEl.innerHTML = ''; capsEl.innerHTML = ''
       })
-      row.append(name, tag, button); profilesEl.append(row)
+      row.append(name, tag, button)
+      if (!profile.current) {
+        const clone = document.createElement('button'); clone.textContent = '克隆'
+        clone.addEventListener('click', async () => {
+          const to = profile.name + '-copy'
+          statusEl.textContent = '正在克隆到 ' + to + ' …'
+          profileSnapshot = await window.deck.cloneProfile(profile.name, to)
+          renderProfiles()
+        })
+        const remove = document.createElement('button'); remove.textContent = '删除'
+        remove.addEventListener('click', async () => {
+          statusEl.textContent = '正在删除 ' + profile.name + ' …'
+          profileSnapshot = await window.deck.deleteProfile(profile.name)
+          renderProfiles()
+        })
+        row.append(clone, remove)
+      }
+      profilesEl.append(row)
     }
   }
 
@@ -192,6 +215,19 @@
       const result = await window.deck.installPlugin(spec)
       out.textContent = (result.ok ? '✓ 安装成功并可回滚：' : '✗ 安装失败，已回滚：') + '\n' + result.lines.join('\n')
       if (result.ok) renderCapabilities(await window.deck.capabilities())
+    })
+    document.getElementById('create-profile').addEventListener('click', async () => {
+      const input = document.getElementById('new-profile')
+      const name = input.value.trim()
+      if (!name) return
+      statusEl.textContent = '正在创建 ' + name + ' …'
+      profileSnapshot = await window.deck.createProfile(name)
+      renderProfiles()
+    })
+    document.getElementById('backup').addEventListener('click', async () => {
+      const path = await window.deck.backup()
+      statusEl.className = ''
+      statusEl.textContent = '已备份到 ' + path
     })
     document.getElementById('restart').addEventListener('click', () => window.deck.restart())
     document.getElementById('quit').addEventListener('click', () => window.deck.quit())
