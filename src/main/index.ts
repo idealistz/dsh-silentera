@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, Notification, dialog, ipcMain, shell } from 'electron'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dumpConfig, listPresets, parseEntries, presetMembership, presetRows } from './capabilities'
@@ -11,7 +11,10 @@ import { log, openLogger } from './logger'
 import { assertProfileName, ensureShellPatch, listProfiles } from './profiles'
 import { installBundle } from './install-transaction'
 import { describePlugins } from './plugins'
-import { readSettings, writeSettings } from './settings'
+import { installApplicationMenu } from './menu'
+import { patchSettings, readSettings, writeSettings } from './settings'
+import { createTray, destroyTray } from './tray'
+import { attachStatePersistence } from './window-state'
 import { IPC } from '../shared/ipc'
 import type { CapabilitySnapshot, HostState, InstallResult, ProfilesSnapshot } from '../shared/ipc'
 
@@ -29,11 +32,13 @@ const userPatchPath = ensureShellPatch(dataRoot)
 const capabilityPatchPathValue = ensureCapabilityPatch(dataRoot)
 const binPath = resolveHostBin()
 
-let currentProfile = readSettings(dataRoot).profile ?? DEFAULT_PROFILE
+const initialSettings = readSettings(dataRoot)
+let currentProfile = initialSettings.profile ?? DEFAULT_PROFILE
 assertProfileName(currentProfile)
 let supervisor: HostSupervisor | null = null
 let mainWindow: BrowserWindow | null = null
 let quitting = false
+let confirmedQuit = false
 
 log('shell', `data root ${dataRoot}`)
 log('shell', `host bin ${binPath}`)
@@ -47,7 +52,16 @@ app.on('second-instance', () => {
 })
 
 app.whenReady().then(() => {
+  installApplicationMenu()
   mainWindow = createWindow()
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.show()
+    createTray({
+      show: () => { if (mainWindow !== null) { mainWindow.show(); mainWindow.focus() } },
+      restartHost: () => { startHost(currentProfile) },
+      quit: () => { app.quit() },
+    })
+  })
   registerIpc()
   startHost(currentProfile)
 }).catch((error: unknown) => {
@@ -57,6 +71,24 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => { app.quit() })
 
 app.on('before-quit', (event) => {
+  if (quitting) return
+  // Ported from quit-confirmation.ts: confirm only while a host is alive.
+  const hostAlive = supervisor?.getState().status === 'ready' || supervisor?.getState().status === 'starting'
+  if (hostAlive && mainWindow !== null && !mainWindow.isDestroyed() && !confirmedQuit) {
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'question',
+      buttons: ['退出', '取消'],
+      defaultId: 0,
+      cancelId: 1,
+      message: '内核宿主仍在运行，确定退出？',
+      detail: '退出会先停止宿主（最多 5 秒）。',
+    })
+    if (choice === 1) {
+      event.preventDefault()
+      return
+    }
+    confirmedQuit = true
+  }
   if (quitting) return
   quitting = true
   event.preventDefault()
@@ -78,6 +110,9 @@ function startHost(profile: string): HostState {
     if (mainWindow === null || mainWindow.isDestroyed()) return
     mainWindow.webContents.send(IPC.stateEvent, state)
     if (state.status === 'ready' && state.url !== null) void loadHostUi(mainWindow, state.url)
+    if (state.status === 'failed') {
+      new Notification({ title: 'DSH SilentEra', body: '内核宿主启动失败：' + (state.error ?? 'unknown') }).show()
+    }
   })
   const started = supervisor.start()
   if (previous !== null) void previous.stop()
@@ -103,7 +138,10 @@ function createWindow(): BrowserWindow {
   })
   const splash = join(__dirname, '..', 'renderer', 'index.html')
   if (existsSync(splash)) void window.loadFile(splash)
-  window.once('ready-to-show', () => { window.show() })
+  const restored = initialSettings.window
+  if (restored?.bounds != null) window.setBounds(restored.bounds)
+  if (restored?.maximized === true) window.maximize()
+  attachStatePersistence(window, (state) => { patchSettings(dataRoot, { window: state }) })
   window.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url)
     return { action: 'deny' }
@@ -202,7 +240,7 @@ function registerIpc(): void {
     if (typeof name !== 'string' || name.length === 0) throw new Error('invalid profile name')
     assertProfileName(name)
     currentProfile = name
-    writeSettings(dataRoot, { profile: name })
+    patchSettings(dataRoot, { profile: name })
     log('shell', 'profile switched to ' + name)
     startHost(name)
     return profilesSnapshot()
@@ -237,7 +275,7 @@ function registerIpc(): void {
     setHostSwitch(dataRoot, id, disabled)
     log('shell', 'host capability ' + id + ' disabled=' + String(disabled))
     await rebuildCapabilityPatch()
-    startHost(currentProfile)
+  startHost(currentProfile)
     return capabilitySnapshot()
   })
   ipcMain.handle(IPC.setPresetCapability, async (event, preset: unknown, pluginId: unknown, disabled: unknown): Promise<CapabilitySnapshot> => {
@@ -248,7 +286,7 @@ function registerIpc(): void {
     setPresetSwitch(dataRoot, preset, pluginId, disabled)
     log('shell', 'preset ' + preset + ' row ' + pluginId + ' disabled=' + String(disabled))
     await rebuildCapabilityPatch()
-    startHost(currentProfile)
+  startHost(currentProfile)
     return capabilitySnapshot()
   })
 }
