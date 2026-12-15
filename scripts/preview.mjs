@@ -46,6 +46,10 @@ const mock = [
   '    restoreBackup: async () => \'safety-snapshot\',',
   "    checkUpdate: async () => ({ current: '0.0.2', latest: null, hasUpdate: false, url: null, message: '未配置更新源' }),",
   "    runCommand: async (cmd) => ({ code: 0, out: '2026-12-15T03:12:51+08:00\\n', err: '', ms: 1447, logPath: 'logs/cmd-1797272982329.log', command: cmd }),",
+  "    ptyStart: async () => ({ ok: true, message: '已启动 cmd.exe' }),",
+  '    ptyWrite: async () => {},',
+  '    ptyStop: async () => {},',
+  "    onPtyEvent: (listener) => { setTimeout(() => listener({ type: 'ready' }), 60); setTimeout(() => listener({ type: 'data', data: 'Microsoft Windows [版本 10.0]\\r\\nF:\\\\00.project\\\\01-DSH-DEKTOP> exit\\r\\n' }), 120); return () => {} },",
   '  };',
 ].join('\n')
 

@@ -18,6 +18,13 @@ export const IPC = {
   restoreBackup: 'deck:restore-backup',
   checkUpdate: 'deck:check-update',
   runCommand: 'deck:run-command',
+  ptyStart: 'deck:pty-start',
+  ptyWrite: 'deck:pty-write',
+  ptyResize: 'deck:pty-resize',
+  ptyStop: 'deck:pty-stop',
+  ptyData: 'deck:pty-data',
+  lanStatus: 'deck:lan-status',
+  setLan: 'deck:set-lan',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -83,6 +90,14 @@ export interface InstallResult {
   lines: string[]
 }
 
+export interface LanStatus {
+  enabled: boolean
+  port: number
+  addresses: string[]
+  urls: string[]
+  certPath: string | null
+}
+
 export interface UpdateStatus {
   current: string
   latest: string | null
@@ -117,5 +132,11 @@ export interface DeckBridge {
   backups(): Promise<Array<{ path: string; name: string; files: number }>>
   restoreBackup(path: string): Promise<string>
   checkUpdate(): Promise<UpdateStatus>
+  lanStatus(): Promise<LanStatus>
+  setLan(enabled: boolean): Promise<LanStatus>
   runCommand(command: string): Promise<CommandResult>
+  ptyStart(): Promise<{ ok: boolean; message: string }>
+  ptyWrite(data: string): Promise<void>
+  ptyStop(): Promise<void>
+  onPtyEvent(listener: (event: { type: string; data?: string; message?: string; code?: number }) => void): () => void
 }

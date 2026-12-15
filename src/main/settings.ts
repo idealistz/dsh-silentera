@@ -6,25 +6,33 @@ export interface WindowState {
   maximized: boolean
 }
 
+export interface LanSettings {
+  enabled: boolean
+  port: number
+}
+
 export interface Settings {
   /** Profile the user picked last; null means "use the default". */
   profile: string | null
   /** Window geometry, ported from the shipped shell's main-window-state.ts. */
   window: WindowState | null
+  /** LAN access is opt-in; it widens the transport beyond loopback. */
+  lan: LanSettings | null
 }
 
 const FILE = 'settings.json'
 
 export function readSettings(dataRoot: string): Settings {
   const path = join(dataRoot, FILE)
-  if (!existsSync(path)) return { profile: null, window: null }
+  if (!existsSync(path)) return { profile: null, window: null, lan: null }
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<Settings>
     const profile = typeof raw.profile === 'string' && raw.profile.length > 0 ? raw.profile : null
     const window = raw.window !== null && typeof raw.window === 'object' ? raw.window : null
-    return { profile, window }
+    const lan = raw.lan !== null && typeof raw.lan === 'object' ? raw.lan : null
+    return { profile, window, lan }
   } catch {
-    return { profile: null, window: null }
+    return { profile: null, window: null, lan: null }
   }
 }
 

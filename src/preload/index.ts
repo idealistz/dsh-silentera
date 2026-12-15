@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { CapabilitySnapshot, CommandResult, DeckBridge, HostState, InstallResult, ProfilesSnapshot, UpdateStatus } from '../shared/ipc'
+import type { CapabilitySnapshot, CommandResult, DeckBridge, HostState, InstallResult, LanStatus, ProfilesSnapshot, UpdateStatus } from '../shared/ipc'
 
 const bridge: DeckBridge = {
   getState: () => ipcRenderer.invoke(IPC.getState) as Promise<HostState>,
@@ -24,7 +24,17 @@ const bridge: DeckBridge = {
   backups: () => ipcRenderer.invoke(IPC.backups) as Promise<Array<{ path: string; name: string; files: number }>>,
   restoreBackup: (path: string) => ipcRenderer.invoke(IPC.restoreBackup, path) as Promise<string>,
   checkUpdate: () => ipcRenderer.invoke(IPC.checkUpdate) as Promise<UpdateStatus>,
+  lanStatus: () => ipcRenderer.invoke(IPC.lanStatus) as Promise<LanStatus>,
+  setLan: (enabled: boolean) => ipcRenderer.invoke(IPC.setLan, enabled) as Promise<LanStatus>,
   runCommand: (command: string) => ipcRenderer.invoke(IPC.runCommand, command) as Promise<CommandResult>,
+  ptyStart: () => ipcRenderer.invoke(IPC.ptyStart) as Promise<{ ok: boolean; message: string }>,
+  ptyWrite: (data: string) => ipcRenderer.invoke(IPC.ptyWrite, data) as Promise<void>,
+  ptyStop: () => ipcRenderer.invoke(IPC.ptyStop) as Promise<void>,
+  onPtyEvent: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: { type: string; data?: string; message?: string; code?: number }): void => listener(payload)
+    ipcRenderer.on(IPC.ptyData, handler)
+    return () => { ipcRenderer.removeListener(IPC.ptyData, handler) }
+  },
 }
 
 contextBridge.exposeInMainWorld('deck', bridge)

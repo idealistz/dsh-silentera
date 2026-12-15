@@ -16,6 +16,8 @@ export interface HostOptions {
   patchPaths: string[]
   /** Runtime that runs the host bin. Defaults to process.execPath (Electron in node mode). */
   nodeExecPath?: string
+  /** Extra app-level flags appended verbatim (LAN bind, TLS, trusted hosts). */
+  extraArgs?: string[]
 }
 
 /**
@@ -57,6 +59,7 @@ export class HostSupervisor {
     // Ephemeral port: two shells, or a shell beside a user-run web host, must not
     // fight over the 3080 default. The bound port arrives in the printed URL.
     args.push('--port', '0')
+    if (this.options.extraArgs !== undefined) args.push(...this.options.extraArgs)
     // The shell owns the window; the host must never open a system browser.
     args.push('--no-open')
 

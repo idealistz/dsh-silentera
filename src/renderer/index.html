@@ -49,7 +49,26 @@
   <h2>快照（作者文件，可一键恢复）<span class="muted" id="snap-summary"></span></h2>
   <div id="snapshots" class="scroller"></div>
 
-  <h2>命令面板<span class="muted">（壳自己执行，输出落盘）</span></h2>
+  <h2>局域网访问<span class="muted" id="lan-summary">关闭</span></h2>
+  <div style="display:flex;gap:8px;margin:6px 0">
+    <button id="lan-toggle">开启局域网访问</button>
+  </div>
+  <div id="lan-urls" class="muted" style="white-space:pre-wrap"></div>
+
+  <h2>终端（PTY）<span class="muted" id="term-status">未启动</span></h2>
+  <div style="display:flex;gap:8px;margin:6px 0">
+    <button id="term-start">启动</button>
+    <button id="term-stop">停止</button>
+    <button id="term-clear">清屏</button>
+  </div>
+  <pre id="term" style="margin:0;height:220px;overflow:auto;background:#0b0d0f;border:1px solid #23262b;border-radius:8px;padding:10px;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap"></pre>
+  <div style="display:flex;gap:8px;margin-top:8px">
+    <input id="term-input" placeholder="输入命令后回车（真 PTY，支持交互）"
+      style="flex:1;padding:5px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb;font-family:ui-monospace,Consolas,monospace" />
+    <button id="term-send">发送</button>
+  </div>
+
+  <h2>命令面板<span class="muted">（一次性命令，输出落盘）</span></h2>
   <div style="display:flex;gap:8px;margin-top:6px">
     <input id="cmd" placeholder="例如 Get-Date / npm -v"
       style="flex:1;padding:5px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb" />
@@ -263,6 +282,48 @@
       statusEl.textContent = '已备份到 ' + path
       loadSnapshots()
     })
+    let lanOn = false
+    const renderLan = (status) => {
+      lanOn = status.enabled
+      document.getElementById('lan-summary').textContent = status.enabled ? ('开启 · 端口 ' + status.port) : '关闭'
+      document.getElementById('lan-toggle').textContent = status.enabled ? '关闭局域网访问' : '开启局域网访问'
+      document.getElementById('lan-urls').textContent = status.enabled
+        ? (status.urls.length > 0 ? '手机/另一台电脑打开：\n' + status.urls.join('\n') : '宿主启动后这里会显示可访问地址')
+        : '关闭状态下只允许本机 127.0.0.1 访问'
+    }
+    window.deck.lanStatus().then(renderLan)
+    document.getElementById('lan-toggle').addEventListener('click', async () => {
+      const status = await window.deck.setLan(!lanOn)
+      renderLan(status)
+    })
+
+    const termEl = document.getElementById('term')
+    const stripAnsi = (text) => text.replace(/\u001b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\u001b\][^\u0007]*\u0007/g, '')
+    const termAppend = (text) => {
+      termEl.textContent = (termEl.textContent + stripAnsi(text)).slice(-20000)
+      termEl.scrollTop = termEl.scrollHeight
+    }
+    window.deck.onPtyEvent((event) => {
+      if (event.type === 'data') termAppend(event.data || '')
+      else if (event.type === 'ready') document.getElementById('term-status').textContent = '已启动'
+      else if (event.type === 'exit') document.getElementById('term-status').textContent = '已退出 (code ' + event.code + ')'
+      else if (event.type === 'error') termAppend('\n[错误] ' + (event.message || 'unknown'))
+    })
+    document.getElementById('term-start').addEventListener('click', async () => {
+      const status = await window.deck.ptyStart()
+      document.getElementById('term-status').textContent = status.message
+    })
+    document.getElementById('term-stop').addEventListener('click', async () => { await window.deck.ptyStop() })
+    document.getElementById('term-clear').addEventListener('click', () => { termEl.textContent = '' })
+    const sendTerm = async () => {
+      const field = document.getElementById('term-input')
+      if (!field.value.trim()) return
+      await window.deck.ptyWrite(field.value + '\r')
+      field.value = ''
+    }
+    document.getElementById('term-send').addEventListener('click', sendTerm)
+    document.getElementById('term-input').addEventListener('keydown', (event) => { if (event.key === 'Enter') sendTerm() })
+
     document.getElementById('run-cmd').addEventListener('click', async () => {
       const input = document.getElementById('cmd')
       const command = input.value.trim()

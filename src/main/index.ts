@@ -11,6 +11,8 @@ import { log, openLogger } from './logger'
 import { assertProfileName, cloneProfile, createProfile, deleteProfile, ensureShellPatch, listProfiles } from './profiles'
 import { backupData, listBackups, restoreBackup } from './backup'
 import { installBundle } from './install-transaction'
+import { ensureCertificate, lanArgs, localAddresses } from './lan'
+import { PtySupervisor } from './pty-supervisor'
 import { runCommand } from './shell-runner'
 import { checkForUpdate } from './updates'
 import { describePlugins } from './plugins'
@@ -19,7 +21,7 @@ import { patchSettings, readSettings, writeSettings } from './settings'
 import { createTray, destroyTray } from './tray'
 import { attachStatePersistence } from './window-state'
 import { IPC } from '../shared/ipc'
-import type { CapabilitySnapshot, HostState, InstallResult, ProfilesSnapshot } from '../shared/ipc'
+import type { CapabilitySnapshot, HostState, InstallResult, LanStatus, ProfilesSnapshot } from '../shared/ipc'
 
 const DEFAULT_PROFILE = (process.env['SILENTERA_PROFILE'] ?? 'deck').trim()
 const TEMPLATE = (process.env['SILENTERA_TEMPLATE'] ?? 'web').trim() || null
@@ -36,9 +38,17 @@ const capabilityPatchPathValue = ensureCapabilityPatch(dataRoot)
 const binPath = resolveHostBin()
 
 const initialSettings = readSettings(dataRoot)
+let settings = initialSettings
+let lanExtraArgs: string[] = []
+let lanCertPath: string | null = null
 let currentProfile = initialSettings.profile ?? DEFAULT_PROFILE
 assertProfileName(currentProfile)
 let supervisor: HostSupervisor | null = null
+const pty = new PtySupervisor(resolveNode(), join(__dirname, '..', 'pty-host.js'))
+pty.onEvent((event) => {
+  if (mainWindow === null || mainWindow.isDestroyed()) return
+  mainWindow.webContents.send(IPC.ptyData, event)
+})
 let mainWindow: BrowserWindow | null = null
 let quitting = false
 let confirmedQuit = false
@@ -54,7 +64,8 @@ app.on('second-instance', () => {
   mainWindow.focus()
 })
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  await refreshLanArgs()
   installApplicationMenu()
   mainWindow = createWindow()
   mainWindow.once('ready-to-show', () => {
@@ -101,6 +112,52 @@ app.on('before-quit', (event) => {
   })()
 })
 
+/**
+ * LAN is opt-in and takes the first non-internal IPv4. The kernel rejects wildcard
+ * binds, so a concrete address is a requirement, not a preference.
+ */
+async function refreshLanArgs(): Promise<void> {
+  const lan = settings.lan
+  if (lan === null || !lan.enabled) {
+    lanExtraArgs = []
+    lanCertPath = null
+    return
+  }
+  const addresses = localAddresses()
+  const address = addresses[0]
+  if (address === undefined) {
+    lanExtraArgs = []
+    log('lan', 'no non-internal IPv4 address; LAN mode stays off')
+    return
+  }
+  try {
+    const tls = await ensureCertificate(dataRoot)
+    lanCertPath = tls.certPath
+    lanExtraArgs = lanArgs({ address, port: lan.port, tls })
+    log('lan', 'LAN args ' + lanExtraArgs.join(' '))
+  } catch (error) {
+    lanExtraArgs = lanArgs({ address, port: lan.port, tls: null })
+    lanCertPath = null
+    log('lan', 'certificate failed, falling back to HTTP: ' + String(error))
+  }
+}
+
+function lanSnapshot(): LanStatus {
+  const lan = settings.lan
+  const addresses = localAddresses()
+  const port = lan?.port ?? 0
+  const hostUrl = supervisor?.getState().url ?? null
+  const urls: string[] = []
+  if (hostUrl !== null && port !== 0) {
+    const suffix = hostUrl.replace(/^http:\/\/127\.0\.0\.1:\d+/u, '')
+    for (const address of addresses) {
+      const scheme = lanCertPath === null ? 'http' : 'https'
+      urls.push(scheme + '://' + address + ':' + port + suffix)
+    }
+  }
+  return { enabled: lan?.enabled ?? false, port, addresses, urls, certPath: lanCertPath }
+}
+
 function patchPaths(): string[] {
   return [userPatchPath, capabilityPatchPathValue]
 }
@@ -108,7 +165,7 @@ function patchPaths(): string[] {
 /** ONE host at a time: switching profiles stops the previous host first. */
 function startHost(profile: string): HostState {
   const previous = supervisor
-  supervisor = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPaths: patchPaths() })
+  supervisor = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPaths: patchPaths(), extraArgs: lanExtraArgs })
   supervisor.onState((state) => {
     if (mainWindow === null || mainWindow.isDestroyed()) return
     mainWindow.webContents.send(IPC.stateEvent, state)
@@ -292,6 +349,40 @@ function registerIpc(): void {
     assertTrusted(event)
     return checkForUpdate(app.getVersion())
   })
+  ipcMain.handle(IPC.lanStatus, (event): LanStatus => {
+    assertTrusted(event)
+    return lanSnapshot()
+  })
+  ipcMain.handle(IPC.setLan, async (event, enabled: unknown): Promise<LanStatus> => {
+    assertTrusted(event)
+    if (typeof enabled !== 'boolean') throw new Error('invalid lan flag')
+    settings = patchSettings(dataRoot, { lan: { enabled, port: settings.lan?.port ?? 5173 } })
+    await refreshLanArgs()
+    startHost(currentProfile)
+    log('lan', 'LAN mode ' + (enabled ? 'on' : 'off'))
+    return lanSnapshot()
+  })
+  ipcMain.handle(IPC.ptyStart, (event) => {
+    assertTrusted(event)
+    const isWindows = process.platform === 'win32'
+    const shell = isWindows ? (process.env['COMSPEC'] ?? 'cmd.exe') : (process.env['SHELL'] ?? '/bin/bash')
+    const ok = pty.start(shell, isWindows ? [] : ['-l'], app.getAppPath())
+    log('pty', 'start ' + shell + ' ok=' + String(ok))
+    return { ok, message: ok ? '已启动 ' + shell : '启动失败' }
+  })
+  ipcMain.handle(IPC.ptyWrite, (event, data: unknown): void => {
+    assertTrusted(event)
+    if (typeof data !== 'string') throw new Error('invalid pty payload')
+    pty.write(data)
+  })
+  ipcMain.handle(IPC.ptyResize, (event, cols: unknown, rows: unknown): void => {
+    assertTrusted(event)
+    pty.resize(Number(cols), Number(rows))
+  })
+  ipcMain.handle(IPC.ptyStop, (event): void => {
+    assertTrusted(event)
+    pty.stop()
+  })
   ipcMain.handle(IPC.runCommand, async (event, command: unknown) => {
     assertTrusted(event)
     if (typeof command !== 'string' || command.trim().length === 0) throw new Error('invalid command')
@@ -342,6 +433,15 @@ function registerIpc(): void {
   startHost(currentProfile)
     return capabilitySnapshot()
   })
+}
+
+/** The PTY sidecar runs under a plain Node runtime so node-pty matches the Node ABI. */
+function resolveNode(): string {
+  const override = process.env['SILENTERA_NODE']?.trim()
+  if (override !== undefined && override.length > 0 && existsSync(override)) return override
+  const candidate = join(process.env['USERPROFILE'] ?? '', '.dsh', 'dsh-runtimes', 'dsh-next-primary-runtime', 'dependencies', 'node', 'bin', 'node.exe')
+  if (existsSync(candidate)) return candidate
+  return process.platform === 'win32' ? 'node.exe' : 'node'
 }
 
 /** pnpm ships with the official runtime; the shell never assumes a global one. */
