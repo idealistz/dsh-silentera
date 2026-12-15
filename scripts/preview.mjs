@@ -50,6 +50,11 @@ const mock = [
   '    ptyWrite: async () => {},',
   '    ptyStop: async () => {},',
   "    onPtyEvent: (listener) => { setTimeout(() => listener({ type: 'ready' }), 60); setTimeout(() => listener({ type: 'data', data: 'Microsoft Windows [版本 10.0]\\r\\nF:\\\\00.project\\\\01-DSH-DEKTOP> exit\\r\\n' }), 120); return () => {} },",
+  "    lanStatus: async () => ({ enabled: true, port: 5173, addresses: ['192.168.0.181'], urls: ['https://192.168.0.181:5173/?token=abc'], certPath: 'certs/lan-cert.pem' }),",
+  "    setLan: async () => ({ enabled: false, port: 5173, addresses: [], urls: [], certPath: null }),",
+  "    systemPrefs: async () => ({ autostart: false, dataRoot: 'C:/Users/x/.dsh-silentera' }),",
+  "    setAutostart: async () => ({ autostart: true, dataRoot: 'C:/Users/x/.dsh-silentera' }),",
+  "    openDataDir: async () => 'C:/Users/x/.dsh-silentera',",
   '  };',
 ].join('\n')
 

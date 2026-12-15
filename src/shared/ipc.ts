@@ -25,6 +25,9 @@ export const IPC = {
   ptyData: 'deck:pty-data',
   lanStatus: 'deck:lan-status',
   setLan: 'deck:set-lan',
+  systemPrefs: 'deck:system-prefs',
+  setAutostart: 'deck:set-autostart',
+  openDataDir: 'deck:open-data-dir',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -134,6 +137,9 @@ export interface DeckBridge {
   checkUpdate(): Promise<UpdateStatus>
   lanStatus(): Promise<LanStatus>
   setLan(enabled: boolean): Promise<LanStatus>
+  systemPrefs(): Promise<{ autostart: boolean; dataRoot: string }>
+  setAutostart(enabled: boolean): Promise<{ autostart: boolean; dataRoot: string }>
+  openDataDir(): Promise<string>
   runCommand(command: string): Promise<CommandResult>
   ptyStart(): Promise<{ ok: boolean; message: string }>
   ptyWrite(data: string): Promise<void>

@@ -49,6 +49,12 @@
   <h2>快照（作者文件，可一键恢复）<span class="muted" id="snap-summary"></span></h2>
   <div id="snapshots" class="scroller"></div>
 
+  <h2>系统<span class="muted" id="sys-summary"></span></h2>
+  <div style="display:flex;gap:8px;margin:6px 0;flex-wrap:wrap">
+    <button id="autostart-toggle">开机自启：未知</button>
+    <button id="open-data-dir">打开数据目录</button>
+  </div>
+
   <h2>局域网访问<span class="muted" id="lan-summary">关闭</span></h2>
   <div style="display:flex;gap:8px;margin:6px 0">
     <button id="lan-toggle">开启局域网访问</button>
@@ -282,6 +288,21 @@
       statusEl.textContent = '已备份到 ' + path
       loadSnapshots()
     })
+    let autostart = false
+    const renderSys = (prefs) => {
+      autostart = prefs.autostart
+      document.getElementById('autostart-toggle').textContent = '开机自启：' + (autostart ? '已开启' : '已关闭')
+      document.getElementById('sys-summary').textContent = ' · 数据目录 ' + prefs.dataRoot
+    }
+    window.deck.systemPrefs().then(renderSys)
+    document.getElementById('autostart-toggle').addEventListener('click', async () => {
+      renderSys(await window.deck.setAutostart(!autostart))
+    })
+    document.getElementById('open-data-dir').addEventListener('click', async () => {
+      const path = await window.deck.openDataDir()
+      statusEl.textContent = '已打开 ' + path
+    })
+
     let lanOn = false
     const renderLan = (status) => {
       lanOn = status.enabled

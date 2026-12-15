@@ -349,6 +349,22 @@ function registerIpc(): void {
     assertTrusted(event)
     return checkForUpdate(app.getVersion())
   })
+  ipcMain.handle(IPC.systemPrefs, (event) => {
+    assertTrusted(event)
+    return { autostart: app.getLoginItemSettings().openAtLogin, dataRoot }
+  })
+  ipcMain.handle(IPC.setAutostart, (event, enabled: unknown) => {
+    assertTrusted(event)
+    if (typeof enabled !== 'boolean') throw new Error('invalid autostart flag')
+    app.setLoginItemSettings({ openAtLogin: enabled })
+    log('shell', 'autostart ' + String(enabled))
+    return { autostart: app.getLoginItemSettings().openAtLogin, dataRoot }
+  })
+  ipcMain.handle(IPC.openDataDir, async (event): Promise<string> => {
+    assertTrusted(event)
+    await shell.openPath(dataRoot)
+    return dataRoot
+  })
   ipcMain.handle(IPC.lanStatus, (event): LanStatus => {
     assertTrusted(event)
     return lanSnapshot()

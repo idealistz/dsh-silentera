@@ -48,6 +48,31 @@ export function bundleNameOf(spec: string): string {
   return at > 0 ? withoutVersion.slice(0, at) : withoutVersion
 }
 
+/**
+ * pnpm only writes dependencies; the COMPOSITION lives in dsh.profile.bundles.
+ * A package that is installed but undeclared is installed-and-invisible, which is
+ * exactly the failure mode this transaction exists to prevent.
+ */
+export function declareBundle(profileDir: string, name: string): boolean {
+  const manifestPath = join(profileDir, 'package.json')
+  if (!existsSync(manifestPath)) return false
+  try {
+    const raw = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>
+    const dsh = (raw['dsh'] ?? {}) as Record<string, unknown>
+    const profile = (dsh['profile'] ?? {}) as Record<string, unknown>
+    const bundles = Array.isArray(profile['bundles']) ? (profile['bundles'] as string[]) : []
+    if (bundles.includes(name)) return false
+    bundles.push(name)
+    profile['bundles'] = bundles
+    dsh['profile'] = profile
+    raw['dsh'] = dsh
+    writeFileSync(manifestPath, JSON.stringify(raw, null, 2) + '\n', 'utf8')
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function declaredBundles(profileDir: string): string[] {
   try {
     const raw = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as { dsh?: { profile?: { bundles?: string[] } } }
@@ -86,11 +111,12 @@ export async function installBundle(options: {
   })
   lines.push('pnpm add exit=' + String(code) + ' log=' + outputPath)
 
-  // A declared bundle that is missing from the manifest means pnpm added nothing.
+  // pnpm writes dependencies only; the composition list must be updated explicitly.
   const name = bundleNameOf(options.spec)
+  const declaredNow = code === 0 ? declareBundle(profileDir, name) : false
   const bundles = declaredBundles(profileDir)
   const declared = bundles.includes(name)
-  lines.push('declared bundle=' + String(declared) + ' (' + name + ')')
+  lines.push('declared bundle=' + String(declared) + ' (' + name + (declaredNow ? ', added' : '') + ')')
 
   let verified = code === 0 && declared
   if (verified && options.verify !== undefined) {
