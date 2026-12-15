@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8" />
 <title>DSH SilentEra</title>
+<link rel="stylesheet" href="vendor/xterm.css" />
 <style>
   :root{color-scheme:dark}
   body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111214;color:#e6e8eb;
@@ -24,6 +25,7 @@
   .muted{opacity:.5;font-size:12px}
   #status{margin-top:14px;font-size:13px}
   #status.err{color:#ff8f8f}
+  .term-shell{height:240px;border:1px solid #23262b;border-radius:8px;padding:6px;background:#0b0d0f}
 </style></head>
 <body><div class="card">
   <h1>DSH SilentEra</h1>
@@ -68,7 +70,7 @@
     <button id="term-stop">停止</button>
     <button id="term-clear">清屏</button>
   </div>
-  <pre id="term" style="margin:0;height:220px;overflow:auto;background:#0b0d0f;border:1px solid #23262b;border-radius:8px;padding:10px;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap"></pre>
+  <div id="term" class="term-shell"></div>
   <div style="display:flex;gap:8px;margin-top:8px">
     <input id="term-input" placeholder="输入命令后回车（真 PTY，支持交互）"
       style="flex:1;padding:5px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb;font-family:ui-monospace,Consolas,monospace" />
@@ -102,6 +104,7 @@
     <button id="quit">退出</button>
   </div>
 </div>
+<script src="vendor/xterm.js"></script>
 <script>
   const profilesEl = document.getElementById('profiles')
   const presetsEl = document.getElementById('presets')
@@ -326,8 +329,18 @@
     })
 
     const termEl = document.getElementById('term')
+    const hasXterm = typeof window.Terminal === 'function'
+    const xterm = hasXterm
+      ? new window.Terminal({ convertEol: true, fontSize: 12, fontFamily: 'ui-monospace,Consolas,monospace', theme: { background: '#0b0d0f', foreground: '#e6e8eb' }, scrollback: 5000 })
+      : null
+    if (xterm !== null) {
+      xterm.open(termEl)
+      termEl.style.height = '240px'
+      xterm.onData((data) => { window.deck.ptyWrite(data) })
+    }
     const stripAnsi = (text) => text.replace(/\u001b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\u001b\][^\u0007]*\u0007/g, '')
     const termAppend = (text) => {
+      if (xterm !== null) { xterm.write(text); return }
       termEl.textContent = (termEl.textContent + stripAnsi(text)).slice(-20000)
       termEl.scrollTop = termEl.scrollHeight
     }
@@ -342,7 +355,7 @@
       document.getElementById('term-status').textContent = status.message
     })
     document.getElementById('term-stop').addEventListener('click', async () => { await window.deck.ptyStop() })
-    document.getElementById('term-clear').addEventListener('click', () => { termEl.textContent = '' })
+    document.getElementById('term-clear').addEventListener('click', () => { if (xterm !== null) xterm.clear(); else termEl.textContent = '' })
     const sendTerm = async () => {
       const field = document.getElementById('term-input')
       if (!field.value.trim()) return

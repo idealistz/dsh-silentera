@@ -15,7 +15,7 @@
 | 恢复/回滚 | `NextRecovery`（只备份 3 个文件、只在启动成功打点） | 快照列出 + 一键恢复 + **恢复前自动再打快照** | ✅ |
 | 数据备份 | `data-backup.ts` | 作者文件级备份（排除 node_modules） | ✅ |
 | 更新检查 | `update-*.ts` + 私有 checker，走 dshdesktop.cn | 可配置源（`SILENTERA_UPDATE_URL`），**不自动安装** | ✅ |
-| 内建终端 | `desktop-terminal.ts` + 平台脚本 + 自研 shell | **真 PTY**：node-pty 侧车跑在 Node ABI 上（不绑 Electron ABI） | ✅ |
+| 内建终端 | `desktop-terminal.ts` + 平台脚本 + 自研 shell | **真 PTY**（node-pty 侧车，Node ABI）+ **xterm.js 渲染** | ✅ |
 | 命令执行 | 同上 | `shell-runner`（一次性命令，输出落盘） | ✅ |
 | 局域网访问 | `lan-*.ts`：每次启动重写 trustedHosts + 重签证书 | 显式开关 + **证书只生成一次**（SAN 含局域网 IP） | ✅ |
 | 开机自启 | `native-desktop.ts` | `app.setLoginItemSettings` + 面板开关 | ✅ |
