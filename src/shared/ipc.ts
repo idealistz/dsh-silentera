@@ -29,6 +29,7 @@ export const IPC = {
   setAutostart: 'deck:set-autostart',
   openDataDir: 'deck:open-data-dir',
   exportCapabilities: 'deck:export-capabilities',
+  chooseDataDir: 'deck:choose-data-dir',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -142,6 +143,7 @@ export interface DeckBridge {
   setAutostart(enabled: boolean): Promise<{ autostart: boolean; dataRoot: string }>
   openDataDir(): Promise<string>
   exportCapabilities(): Promise<{ json: string; markdown: string }>
+  chooseDataDir(): Promise<string | null>
   runCommand(command: string): Promise<CommandResult>
   ptyStart(): Promise<{ ok: boolean; message: string }>
   ptyWrite(data: string): Promise<void>

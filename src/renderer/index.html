@@ -53,6 +53,7 @@
   <div style="display:flex;gap:8px;margin:6px 0;flex-wrap:wrap">
     <button id="autostart-toggle">开机自启：未知</button>
     <button id="open-data-dir">打开数据目录</button>
+    <button id="choose-data-dir">选择数据目录（重启生效）</button>
   </div>
 
   <h2>局域网访问<span class="muted" id="lan-summary">关闭</span></h2>
@@ -299,6 +300,10 @@
     window.deck.systemPrefs().then(renderSys)
     document.getElementById('autostart-toggle').addEventListener('click', async () => {
       renderSys(await window.deck.setAutostart(!autostart))
+    })
+    document.getElementById('choose-data-dir').addEventListener('click', async () => {
+      const picked = await window.deck.chooseDataDir()
+      statusEl.textContent = picked ? ('已切换数据目录为 ' + picked + '，正在重启…') : '已取消'
     })
     document.getElementById('open-data-dir').addEventListener('click', async () => {
       const path = await window.deck.openDataDir()

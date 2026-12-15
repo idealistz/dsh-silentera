@@ -30,6 +30,7 @@ const bridge: DeckBridge = {
   setAutostart: (enabled: boolean) => ipcRenderer.invoke(IPC.setAutostart, enabled) as Promise<{ autostart: boolean; dataRoot: string }>,
   openDataDir: () => ipcRenderer.invoke(IPC.openDataDir) as Promise<string>,
   exportCapabilities: () => ipcRenderer.invoke(IPC.exportCapabilities) as Promise<{ json: string; markdown: string }>,
+  chooseDataDir: () => ipcRenderer.invoke(IPC.chooseDataDir) as Promise<string | null>,
   runCommand: (command: string) => ipcRenderer.invoke(IPC.runCommand, command) as Promise<CommandResult>,
   ptyStart: () => ipcRenderer.invoke(IPC.ptyStart) as Promise<{ ok: boolean; message: string }>,
   ptyWrite: (data: string) => ipcRenderer.invoke(IPC.ptyWrite, data) as Promise<void>,

@@ -5,7 +5,7 @@ import { dumpConfig, listPresets, parseEntries, presetMembership, presetRows } f
 import { capabilityPatchPath, ensureCapabilityPatch } from './capability-patch'
 import { renderCapabilityPatch } from './capability-render'
 import { readState, setHostSwitch, setPresetSwitch } from './capability-state'
-import { resolveDataRoot } from './data-root'
+import { resolveDataRoot, writePointer } from './data-root'
 import { HostSupervisor } from './host-supervisor'
 import { log, openLogger } from './logger'
 import { assertProfileName, cloneProfile, createProfile, deleteProfile, ensureShellPatch, listProfiles } from './profiles'
@@ -356,6 +356,22 @@ function registerIpc(): void {
     const paths = exportCapabilities(dataRoot, snapshot)
     log('shell', 'capabilities exported to ' + paths.json)
     return paths
+  })
+  ipcMain.handle(IPC.chooseDataDir, async (event): Promise<string | null> => {
+    assertTrusted(event)
+    const picked = await dialog.showOpenDialog({
+      title: '选择数据目录（重启后生效）',
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath: dataRoot,
+    })
+    if (picked.canceled || picked.filePaths.length === 0) return null
+    const target = picked.filePaths[0] ?? null
+    if (target === null) return null
+    writePointer(target)
+    log('shell', 'data directory chosen ' + target + ' (restarting)')
+    app.relaunch()
+    app.exit(0)
+    return target
   })
   ipcMain.handle(IPC.systemPrefs, (event) => {
     assertTrusted(event)
