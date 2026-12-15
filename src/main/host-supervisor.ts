@@ -51,8 +51,12 @@ export class HostSupervisor {
   start(): HostState {
     if (this.child !== null) return this.state
     const profileDir = join(this.options.dataRoot, 'profiles', this.options.profile)
+    // A profile exists only when its manifest does: the shell creates the directory
+    // itself (node_modules for its plugin), and an empty directory would make the
+    // kernel refuse to boot with "profile does not exist".
+    const initialized = existsSync(join(profileDir, 'package.json'))
     const args = ['--profile', this.options.profile]
-    if (!existsSync(profileDir) && this.options.template !== null) {
+    if (!initialized && this.options.template !== null) {
       args.push('--from-default-profile', this.options.template)
     }
     for (const patchPath of this.options.patchPaths) args.push('--patch', patchPath)

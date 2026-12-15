@@ -1,4 +1,0 @@
-{
-  "name": "p",
-  "dsh": { "profile": { "bundles": ["@deepseek-ai/dsh-base"] } }
-}

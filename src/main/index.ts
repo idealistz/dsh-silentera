@@ -30,6 +30,10 @@ import type { CapabilitySnapshot, HostState, InstallResult, LanStatus, ProfilesS
 const DEFAULT_PROFILE = (process.env['SILENTERA_PROFILE'] ?? 'deck').trim()
 const TEMPLATE = (process.env['SILENTERA_TEMPLATE'] ?? 'web').trim() || null
 
+// A GPU process that cannot start is fatal for Chromium; this shell renders a
+// plain page, so software compositing is the safe default.
+app.disableHardwareAcceleration()
+
 if (!app.requestSingleInstanceLock()) {
   process.stdout.write('another instance already owns the shell; exiting\n')
   process.exit(0)

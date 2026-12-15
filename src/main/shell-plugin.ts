@@ -10,6 +10,8 @@ import { log } from './logger'
 export const SHELL_PLUGIN = 'dsh-silentera-shell'
 
 export function ensureShellPlugin(options: { profileDir: string; sourceDir: string }): boolean {
+  // Never touch a profile the kernel has not created yet.
+  if (!existsSync(join(options.profileDir, 'package.json'))) return false
   const target = join(options.profileDir, 'node_modules', SHELL_PLUGIN)
   if (!existsSync(options.sourceDir)) {
     log('shell', 'shell plugin source missing: ' + options.sourceDir)
