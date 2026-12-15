@@ -4,511 +4,70 @@
 <link rel="stylesheet" href="vendor/official-tokens.css" />
 <link rel="stylesheet" href="vendor/official-base.css" />
 <link rel="stylesheet" href="vendor/official-brand.css" />
-<link rel="stylesheet" href="vendor/xterm.css" />
 <style>
-  /* Layout only. Every colour, font and radius comes from the official design
-     platform tokens copied from @deepseek-ai/dsh-client-ui-theme, so this surface
-     cannot drift away from the product's own look. */
-  :root{
-    --radius:8px; --radius-sm:6px;
-    --shell-gap:8px;
-  }
-  html,body{height:100%}
-  body{margin:0;display:grid;grid-template-columns:224px 1fr;height:100vh;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:13px/1.6 var(--dsw-font-family)}
-  .side{display:flex;flex-direction:column;gap:2px;padding:14px 10px;background:var(--dsw-alias-bg-layer-2);border-right:1px solid var(--dsw-alias-border-l2)}
-  .brand{display:flex;align-items:center;gap:9px;padding:4px 8px 14px}
-  .brand img{width:20px;height:20px;display:block}
-  .brand .name{font-family:var(--dsw-font-family-brand);font-weight:600;font-size:13px;letter-spacing:.2px}
-  .brand .ver{font-size:11px;color:var(--dsw-alias-label-secondary)}
-  .nav{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:var(--radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);
-    border:0;cursor:pointer;text-align:left;font:13px var(--dsw-font-family);width:100%}
-  .nav:hover{background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary)}
-  .nav.active{background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2)}
-  .spacer{flex:1}
-  .pane{overflow:auto;padding:22px 26px 40px}
-  .pane-inner{max-width:900px;margin:0 auto}
-  h1{font-size:15px;margin:0 0 2px;font-weight:600;letter-spacing:.2px}
-  h2{font-size:12px;letter-spacing:.4px;text-transform:uppercase;margin:22px 0 8px;color:var(--dsw-alias-label-secondary);font-weight:600}
-  .sub{color:var(--dsw-alias-label-secondary);font-size:12px;margin:0 0 4px}
-  .panel{background:var(--dsw-alias-bg-layer-3);border:1px solid var(--dsw-alias-border-l2);border-radius:10px;padding:10px 12px}
-  .row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--dsw-alias-border-l2)}
-  .row:last-child{border-bottom:0}
-  .name{font-family:var(--dsh-font-family-code-default);font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-secondary)}
-  .tag.off{color:var(--dsw-static-red-500);border-color:rgba(255,143,143,.35)}
-  .tag.on{color:var(--dsw-static-green-500);border-color:rgba(125,220,154,.35)}
-  button{padding:5px 11px;border-radius:7px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);cursor:pointer;font:12px var(--dsw-font-family)}
-  button:hover{border-color:var(--dsw-alias-brand-primary)}
-  button:disabled{opacity:.45;cursor:default;border-color:var(--dsw-alias-border-l2)}
-  .field{flex:1;padding:6px 10px;border-radius:7px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:12px var(--dsh-font-family-code-default)}
-  pre{background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);border-radius:var(--radius);padding:10px}
-  input:focus{outline:none;border-color:var(--dsw-alias-brand-primary)}
-  .scroller{max-height:280px;overflow:auto}
-  .preset{border:1px solid var(--dsw-alias-border-l2);border-radius:var(--radius);padding:8px 10px;margin-bottom:8px;background:var(--dsw-alias-bg-layer-3)}
-  .preset .head{display:flex;gap:8px;align-items:center}
-  .preset .body{display:none;margin-top:6px}
-  .preset.open .body{display:block}
-  .muted{color:var(--dsw-alias-label-secondary);font-size:12px}
-  #status{margin-top:16px;font-size:12px;color:var(--dsw-alias-label-secondary);white-space:pre-wrap}
-  #status.err{color:var(--dsw-static-red-500)}
-  .term-shell{height:260px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--radius);padding:6px;background:var(--dsw-alias-bg-layer-2)}
-  .section{scroll-margin-top:16px}
-  /* The window uses a hidden title bar; this strip is the drag region and leaves
-     room on the right for the OS window controls drawn by titleBarOverlay. */
-  .titlebar{position:fixed;inset:0 0 auto 0;height:40px;-webkit-app-region:drag;z-index:10;
-    background:linear-gradient(var(--dsw-alias-bg-base),transparent);pointer-events:none}
-  .titlebar .pad{position:absolute;right:140px;top:0;bottom:0;left:0}
-  /* Launch surface mirrors the product's own loading state: mark, one line of
-     status, nothing else. The control panel stays one click behind it. */
-  .splash{position:fixed;inset:0;display:grid;place-items:center;background:var(--dsw-alias-bg-base);z-index:20}
-  .splash .inner{display:flex;flex-direction:column;align-items:center;gap:14px}
-  .splash img{width:56px;height:56px;opacity:.95}
-  .splash .title{font-family:var(--dsw-font-family-brand);font-weight:600;font-size:15px;color:var(--dsw-alias-label-primary)}
-  .splash .hint{font-size:12px;color:var(--dsw-alias-label-secondary)}
-  .splash button{margin-top:6px}
-  .spinner{width:16px;height:16px;border-radius:50%;border:2px solid var(--dsw-alias-border-l3);border-top-color:var(--dsw-alias-brand-primary);animation:spin 900ms linear infinite}
+  /* The window has ONE job before the host answers: say where we are. Every
+     colour and font here comes from the official design platform tokens, so this
+     surface belongs to the product rather than to a second design language. */
+  html,body{height:100%;margin:0}
+  body{display:grid;place-items:center;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);
+    font:13px/1.6 var(--dsw-font-family);-webkit-app-region:drag}
+  .inner{display:flex;flex-direction:column;align-items:center;gap:14px;-webkit-app-region:no-drag}
+  img{width:56px;height:56px}
+  .title{font-family:var(--dsw-font-family-brand);font-weight:600;font-size:15px;letter-spacing:.2px}
+  .hint{color:var(--dsw-alias-label-secondary);font-size:12px;text-align:center;max-width:420px;white-space:pre-wrap}
+  .spinner{width:16px;height:16px;border-radius:50%;border:2px solid var(--dsw-alias-border-l3);
+    border-top-color:var(--dsw-alias-brand-primary);animation:spin 900ms linear infinite}
+  .spinner.hidden{display:none}
   @keyframes spin{to{transform:rotate(360deg)}}
-  .pane{padding-top:56px}
+  button{height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--dsw-alias-border-l3);
+    background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);cursor:pointer;font:12px var(--dsw-font-family);display:none}
+  button.show{display:inline-block}
 </style></head>
 <body>
-  <div class="splash" id="splash">
-    <div class="inner">
-      <img id="splash-logo" src="vendor/logo.svg" alt="DSH SilentEra" />
-      <div class="title">DSH SilentEra</div>
-      <div class="spinner"></div>
-      <div class="hint" id="splash-hint">正在启动内核宿主…</div>
-      <button id="open-panel">打开控制面板</button>
-    </div>
+  <div class="inner">
+    <img id="logo" src="vendor/logo.svg" alt="DSH SilentEra" />
+    <div class="title">DSH SilentEra</div>
+    <div class="spinner" id="spinner"></div>
+    <div class="hint" id="hint">正在启动内核宿主…</div>
+    <button id="retry">重试</button>
   </div>
-  <div class="titlebar"></div>
-  <aside class="side">
-    <div class="brand">
-      <img id="brand-logo" src="vendor/logo.svg" alt="DSH" />
-      <span><div class="name">DSH SilentEra</div><div class="ver">静默纪元科技 · SilentEra</div></span>
-    </div>
-    <button class="nav active" data-target="sec-profile">Profile</button>
-    <button class="nav" data-target="sec-presets">Preset</button>
-    <button class="nav" data-target="sec-plugins">插件</button>
-    <button class="nav" data-target="sec-caps">能力条目</button>
-    <button class="nav" data-target="sec-snapshots">快照</button>
-    <button class="nav" data-target="sec-system">系统</button>
-    <button class="nav" data-target="sec-lan">局域网</button>
-    <button class="nav" data-target="sec-term">终端</button>
-    <button class="nav" data-target="sec-install">插件安装</button>
-    <div class="spacer"></div>
-    <div class="muted" id="host-status" style="padding:6px 10px">未连接</div>
-  </aside>
-  <main class="pane"><div class="pane-inner">
-  <h1>控制面板</h1>
-  <div class="sub">能力清单取自官方 <code>--dump-config</code> 合成树 · 开关写入 deck.capabilities.yml</div>
-
-  <h2 id="sec-profile" class="section">Profile</h2>
-  <div id="profiles"></div>
-  <div style="display:flex;gap:8px;margin-top:8px">
-    <input class="field" id="new-profile" placeholder="新 profile 名称（例如 sandbox）"
-      />
-    <button id="create-profile">新建</button>
-  </div>
-
-  <h2 id="sec-presets" class="section">Preset<span class="muted" id="preset-summary"></span></h2>
-  <div id="presets"></div>
-
-  <h2 id="sec-plugins" class="section">插件<span class="muted" id="plugin-summary"></span></h2>
-  <div id="plugins" class="scroller"></div>
-
-  <h2 id="sec-caps" class="section">能力条目<span class="muted" id="cap-summary"></span></h2>
-  <div id="capabilities" class="scroller"></div>
-
-  <h2 id="sec-snapshots" class="section">快照<span class="muted" id="snap-summary"></span></h2>
-  <div id="snapshots" class="scroller"></div>
-
-  <h2 id="sec-system" class="section">系统<span class="muted" id="sys-summary"></span></h2>
-  <div style="display:flex;gap:8px;margin:6px 0;flex-wrap:wrap">
-    <button id="autostart-toggle">开机自启：未知</button>
-    <button id="open-data-dir">打开数据目录</button>
-    <button id="choose-data-dir">选择数据目录（重启生效）</button>
-  </div>
-
-  <h2 id="sec-lan" class="section">局域网访问<span class="muted" id="lan-summary">关闭</span></h2>
-  <div style="display:flex;gap:8px;margin:6px 0">
-    <button id="lan-toggle">开启局域网访问</button>
-  </div>
-  <div id="lan-urls" class="muted" style="white-space:pre-wrap"></div>
-
-  <h2 id="sec-term" class="section">终端<span class="muted" id="term-status">未启动</span></h2>
-  <div style="display:flex;gap:8px;margin:6px 0">
-    <button id="term-start">启动</button>
-    <button id="term-stop">停止</button>
-    <button id="term-clear">清屏</button>
-  </div>
-  <div id="term" class="term-shell"></div>
-  <div style="display:flex;gap:8px;margin-top:8px">
-    <input class="field" id="term-input" placeholder="输入命令后回车（真 PTY，支持交互）"
-      />
-    <button id="term-send">发送</button>
-  </div>
-
-  <h2>命令面板<span class="muted">（一次性命令，输出落盘）</span></h2>
-  <div style="display:flex;gap:8px;margin-top:6px">
-    <input class="field" id="cmd" placeholder="例如 Get-Date / npm -v"
-      />
-    <button id="run-cmd">运行</button>
-  </div>
-  <pre id="cmd-out" style="margin-top:8px;max-height:200px;overflow:auto;background:#0d0f11;border:1px solid #23262b;border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap"></pre>
-
-  <h2 id="sec-install" class="section">安装插件<span class="muted">事务化 · 失败自动回滚</span></h2>
-  <div style="display:flex;gap:8px;margin-top:6px">
-    <input class="field" id="spec" placeholder="包名@版本，例如 @deepseek-ai/dsh-experimental-plugin-market-bundle@0.3.0-rc.1"
-      />
-    <button id="install">安装</button>
-    <button id="install-market">一键装官方市场</button>
-  </div>
-  <div id="install-log" class="muted" style="margin-top:8px;white-space:pre-wrap"></div>
-
-  <div id="status">正在连接内核宿主…</div>
-  <div style="margin-top:12px;display:flex;gap:8px">
-    <button id="reload-caps">加载能力清单</button>
-    <button id="restart">重启宿主</button>
-    <button id="backup">备份数据</button>
-    <button id="check-update">检查更新</button>
-    <button id="export-caps">导出能力清单</button>
-    <button id="download-update">下载并打开安装包</button>
-    <button id="quit">退出</button>
-  </div>
-  </div></main>
-<script src="vendor/xterm.js"></script>
 <script>
-  const profilesEl = document.getElementById('profiles')
-  const presetsEl = document.getElementById('presets')
-  const capsEl = document.getElementById('capabilities')
-  const statusEl = document.getElementById('status')
-  const splash = document.getElementById('splash')
-  const dismissSplash = () => { if (splash) splash.remove() }
-  document.getElementById('open-panel')?.addEventListener('click', dismissSplash)
-  const navButtons = Array.from(document.querySelectorAll('.nav'))
-  navButtons.forEach((button) => button.addEventListener('click', () => {
-    const target = document.getElementById(button.dataset.target)
-    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    navButtons.forEach((other) => other.classList.toggle('active', other === button))
-  }))
+  const hint = document.getElementById('hint')
+  const spinner = document.getElementById('spinner')
+  const retry = document.getElementById('retry')
+  const logo = document.getElementById('logo')
+
   const applyTheme = (theme) => {
     document.body.toggleAttribute('data-ds-dark-theme', theme === 'dark')
-    const logo = document.getElementById('brand-logo')
     if (logo) logo.src = theme === 'dark' ? 'vendor/logo-dark.svg' : 'vendor/logo.svg'
   }
-  Promise.resolve(window.deck?.theme()).then((theme) => { if (theme) applyTheme(theme) }).catch(() => {})
-  window.deck?.onTheme((theme) => {
-    applyTheme(theme)
-    if (xterm !== null) {
-      xterm.options.theme = theme === 'light'
-        ? { background: '#f1f2f4', foreground: '#111214' }
-        : { background: '#141416', foreground: '#f9fafb' }
-    }
-  })
-  window.deck?.getState().then((state) => {
-    const badge = document.getElementById('host-status')
-    if (badge) badge.textContent = state.status === 'ready' ? '内核已就绪' : state.status
-  }).catch(() => {})
-  let profileSnapshot = null
-  let caps = null
 
-  function renderProfiles() {
-    profilesEl.innerHTML = ''
-    if (!profileSnapshot) return
-    for (const profile of profileSnapshot.profiles) {
-      const row = document.createElement('div'); row.className = 'row'
-      const name = document.createElement('span'); name.className = 'name'; name.textContent = profile.name
-      const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = profile.initialized ? '已初始化' : '未初始化'
-      const button = document.createElement('button'); button.textContent = profile.current ? '当前' : '切换'
-      button.disabled = profile.current
-      button.addEventListener('click', async () => {
-        statusEl.textContent = '正在切换到 ' + profile.name + ' …'
-        profileSnapshot = await window.deck.selectProfile(profile.name)
-        renderProfiles()
-        caps = null; presetsEl.innerHTML = ''; capsEl.innerHTML = ''
-      })
-      row.append(name, tag, button)
-      if (!profile.current) {
-        const clone = document.createElement('button'); clone.textContent = '克隆'
-        clone.addEventListener('click', async () => {
-          const to = profile.name + '-copy'
-          statusEl.textContent = '正在克隆到 ' + to + ' …'
-          profileSnapshot = await window.deck.cloneProfile(profile.name, to)
-          renderProfiles()
-        })
-        const remove = document.createElement('button'); remove.textContent = '删除'
-        remove.addEventListener('click', async () => {
-          statusEl.textContent = '正在删除 ' + profile.name + ' …'
-          profileSnapshot = await window.deck.deleteProfile(profile.name)
-          renderProfiles()
-        })
-        row.append(clone, remove)
+  if (window.deck) {
+    Promise.resolve(window.deck.theme()).then((theme) => { if (theme) applyTheme(theme) }).catch(() => {})
+    window.deck.onTheme((theme) => applyTheme(theme))
+    window.deck.onState((state) => {
+      if (state.status === 'ready') {
+        spinner.classList.add('hidden')
+        hint.textContent = '内核已就绪'
+        retry.classList.remove('show')
+        return
       }
-      profilesEl.append(row)
-    }
-  }
-
-  function renderPresets() {
-    presetsEl.innerHTML = ''
-    if (!caps) return
-    const names = caps.presets.length > 0 ? caps.presets : Array.from(new Set(caps.entries.flatMap((entry) => entry.presets)))
-    document.getElementById('preset-summary').textContent = names.length > 0 ? ' · ' + names.length + ' 个' : ' · 未识别'
-    for (const preset of names) {
-      const provided = caps.entries.filter((entry) => entry.presets.includes(preset))
-      const disabledCount = provided.filter((entry) => entry.disabled).length
-      const box = document.createElement('div'); box.className = 'preset'
-      const head = document.createElement('div'); head.className = 'head'
-      const title = document.createElement('span'); title.className = 'name'; title.textContent = preset
-      const count = document.createElement('span'); count.className = 'tag'; count.textContent = provided.length + ' 项能力'
-      const toggle = document.createElement('button'); toggle.textContent = '展开'
-      toggle.addEventListener('click', () => { box.classList.toggle('open'); toggle.textContent = box.classList.contains('open') ? '收起' : '展开' })
-      head.append(title, count, toggle)
-      const body = document.createElement('div'); body.className = 'body'
-      if (provided.length === 0) {
-        body.innerHTML = '<div class="muted">该 preset 在当前合成树中未提供可列条目</div>'
+      if (state.status === 'failed') {
+        spinner.classList.add('hidden')
+        hint.textContent = '内核启动失败：' + (state.error ?? 'unknown')
+        retry.classList.add('show')
+        return
       }
-      for (const entry of provided) {
-        const row = document.createElement('div'); row.className = 'row'
-        const label = document.createElement('span'); label.className = 'name'; label.textContent = entry.id
-        const state = document.createElement('span'); state.className = 'tag ' + (entry.disabled ? 'off' : 'on'); state.textContent = entry.disabled ? '关闭' : '启用'
-        row.append(label, state); body.append(row)
-      }
-      box.append(head, body); presetsEl.append(box)
-    }
-  }
-
-  async function loadSnapshots() {
-    const list = await window.deck.backups()
-    const box = document.getElementById('snapshots')
-    box.innerHTML = ''
-    document.getElementById('snap-summary').textContent = ' · ' + list.length + ' 个'
-    if (list.length === 0) { box.textContent = '还没有快照，点「备份数据」生成一个'; return }
-    for (const entry of list) {
-      const row = document.createElement('div'); row.className = 'row'
-      const name = document.createElement('span'); name.className = 'name'; name.textContent = entry.name
-      const count = document.createElement('span'); count.className = 'tag'; count.textContent = entry.files + ' 个文件'
-      const button = document.createElement('button'); button.textContent = '恢复'
-      button.addEventListener('click', async () => {
-        statusEl.textContent = '正在恢复 ' + entry.name + ' …'
-        const safety = await window.deck.restoreBackup(entry.path)
-        statusEl.textContent = '已恢复；恢复前的状态自动存为 ' + safety
-        loadSnapshots()
-      })
-      row.append(name, count, button); box.append(row)
-    }
-  }
-
-  function renderPlugins(plugins) {
-    const box = document.getElementById('plugins')
-    box.innerHTML = ''
-    if (!plugins || plugins.length === 0) { box.textContent = '无插件清单'; return }
-    const official = plugins.filter((plugin) => plugin.source.startsWith('^') || plugin.source.includes('0.3.0') || plugin.name.startsWith('@deepseek-ai/')).length
-    document.getElementById('plugin-summary').textContent = ' · ' + plugins.length + ' 个（官方 ' + official + ' / 第三方 ' + (plugins.length - official) + '）'
-    for (const plugin of plugins) {
-      const row = document.createElement('div'); row.className = 'row'
-      const name = document.createElement('span'); name.className = 'name';
-      name.textContent = plugin.name.replace('@deepseek-ai/', '') + (plugin.version ? ' · ' + plugin.version : '')
-      const src = document.createElement('span'); src.className = 'tag';
-      src.textContent = plugin.name.startsWith('@deepseek-ai/') ? '官方' : (plugin.source.includes('file:') ? '私有 vendor' : '第三方')
-      const counts = document.createElement('span'); counts.className = 'tag' + (plugin.disabled > 0 ? ' off' : '');
-      counts.textContent = plugin.entries + ' 项' + (plugin.disabled > 0 ? ' / ' + plugin.disabled + ' 关' : '')
-      row.append(name, src)
-      if (plugin.hasClient) { const ui = document.createElement('span'); ui.className = 'tag'; ui.textContent = '含前端'; row.append(ui) }
-      row.append(counts)
-      for (const risk of plugin.risks) { const tag = document.createElement('span'); tag.className = 'tag off'; tag.textContent = risk; row.append(tag) }
-      box.append(row)
-    }
-  }
-
-  function renderCapabilities(next) {
-    caps = next
-    capsEl.innerHTML = ''
-    if (!caps || caps.entries.length === 0) {
-      capsEl.textContent = caps && caps.error ? '能力清单读取失败：' + caps.error : '点击「加载能力清单」'
-      return
-    }
-    const off = caps.entries.filter((entry) => entry.disabled).length
-    document.getElementById('cap-summary').textContent = ' · ' + caps.entries.length + ' 条 · ' + off + ' 关闭 · 合成 ' + caps.dumpMs + ' ms'
-    for (const entry of caps.entries) {
-      const row = document.createElement('div'); row.className = 'row'
-      const name = document.createElement('span'); name.className = 'name'; name.textContent = entry.id
-      const state = document.createElement('span'); state.className = 'tag ' + (entry.disabled ? 'off' : 'on'); state.textContent = entry.disabled ? '关闭' : '启用'
-      const owner = document.createElement('span'); owner.className = 'tag'; owner.textContent = entry.hostPlane ? (entry.managed ? '壳层托管' : '官方默认') : ('preset: ' + entry.presets.join('/'))
-      const button = document.createElement('button')
-      if (entry.platformCondition) { button.textContent = '平台条件'; button.disabled = true }
-      else {
-        button.textContent = entry.disabled ? '启用' : '关闭'
-        button.addEventListener('click', async () => {
-          button.disabled = true
-          statusEl.textContent = '正在写入开关并重启宿主…'
-          if (entry.hostPlane) renderCapabilities(await window.deck.setCapability(entry.id, !entry.disabled))
-          else renderCapabilities(await window.deck.setPresetCapability(entry.presets[0], entry.id, !entry.disabled))
-          renderPresets()
-        })
-      }
-      row.append(name, state, owner, button); capsEl.append(row)
-    }
-    renderPresets()
-    renderPlugins(caps.plugins)
-  }
-
-  function renderState(state) {
-    const hint = document.getElementById('splash-hint')
-    if (hint) hint.textContent = state.status === 'starting' ? '正在启动内核宿主…' : (state.status === 'ready' ? '内核已就绪' : (state.error ?? state.status))
-    if (state.status === 'ready') setTimeout(dismissSplash, 900)
-    const badge = document.getElementById('host-status')
-    if (badge) badge.textContent = state.status === 'ready' ? '内核已就绪' : state.status
-    statusEl.className = state.status === 'failed' ? 'err' : ''
-    statusEl.textContent = state.status === 'ready' ? '内核已就绪'
-      : state.status === 'starting' ? '正在启动内核宿主… (pid ' + state.pid + ')'
-      : state.status === 'failed' ? '启动失败：' + (state.error ?? 'unknown')
-      : '宿主已停止'
-  }
-
-  if (!window.deck) {
-    statusEl.textContent = 'preload 桥未加载'
+      spinner.classList.remove('hidden')
+      hint.textContent = '正在启动内核宿主…（pid ' + (state.pid ?? '-') + '）'
+    })
+    retry.addEventListener('click', () => {
+      retry.classList.remove('show')
+      spinner.classList.remove('hidden')
+      hint.textContent = '正在重启内核宿主…'
+      window.deck.restart()
+    })
   } else {
-    window.deck.profiles().then((value) => { profileSnapshot = value; renderProfiles() })
-    window.deck.onState(renderState)
-    window.deck.capabilities().then((value) => renderCapabilities(value))
-    document.getElementById('reload-caps').addEventListener('click', async () => {
-      statusEl.textContent = '正在读取官方合成配置…'
-      renderCapabilities(await window.deck.capabilities())
-    })
-    document.getElementById('install').addEventListener('click', async () => {
-      const spec = document.getElementById('spec').value.trim()
-      const out = document.getElementById('install-log')
-      if (!spec) { out.textContent = '请输入包名'; return }
-      out.textContent = '正在安装 ' + spec + ' …（失败会自动回滚）'
-      const result = await window.deck.installPlugin(spec)
-      out.textContent = (result.ok ? '✓ 安装成功并可回滚：' : '✗ 安装失败，已回滚：') + '\n' + result.lines.join('\n')
-      if (result.ok) renderCapabilities(await window.deck.capabilities())
-    })
-    document.getElementById('create-profile').addEventListener('click', async () => {
-      const input = document.getElementById('new-profile')
-      const name = input.value.trim()
-      if (!name) return
-      statusEl.textContent = '正在创建 ' + name + ' …'
-      profileSnapshot = await window.deck.createProfile(name)
-      renderProfiles()
-    })
-    document.getElementById('backup').addEventListener('click', async () => {
-      const path = await window.deck.backup()
-      statusEl.className = ''
-      statusEl.textContent = '已备份到 ' + path
-      loadSnapshots()
-    })
-    let autostart = false
-    const renderSys = (prefs) => {
-      autostart = prefs.autostart
-      document.getElementById('autostart-toggle').textContent = '开机自启：' + (autostart ? '已开启' : '已关闭')
-      document.getElementById('sys-summary').textContent = ' · 数据目录 ' + prefs.dataRoot
-    }
-    window.deck.systemPrefs().then(renderSys)
-    document.getElementById('autostart-toggle').addEventListener('click', async () => {
-      renderSys(await window.deck.setAutostart(!autostart))
-    })
-    document.getElementById('choose-data-dir').addEventListener('click', async () => {
-      const picked = await window.deck.chooseDataDir()
-      statusEl.textContent = picked ? ('已切换数据目录为 ' + picked + '，正在重启…') : '已取消'
-    })
-    document.getElementById('open-data-dir').addEventListener('click', async () => {
-      const path = await window.deck.openDataDir()
-      statusEl.textContent = '已打开 ' + path
-    })
-
-    let lanOn = false
-    const renderLan = (status) => {
-      lanOn = status.enabled
-      document.getElementById('lan-summary').textContent = status.enabled ? ('开启 · 端口 ' + status.port) : '关闭'
-      document.getElementById('lan-toggle').textContent = status.enabled ? '关闭局域网访问' : '开启局域网访问'
-      document.getElementById('lan-urls').textContent = status.enabled
-        ? (status.urls.length > 0 ? '手机/另一台电脑打开：\n' + status.urls.join('\n') : '宿主启动后这里会显示可访问地址')
-        : '关闭状态下只允许本机 127.0.0.1 访问'
-    }
-    window.deck.lanStatus().then(renderLan)
-    document.getElementById('lan-toggle').addEventListener('click', async () => {
-      const status = await window.deck.setLan(!lanOn)
-      renderLan(status)
-    })
-
-    const termEl = document.getElementById('term')
-    const hasXterm = typeof window.Terminal === 'function'
-    const xterm = hasXterm
-      ? new window.Terminal({ convertEol: true, fontSize: 12, fontFamily: 'ui-monospace,Consolas,monospace', theme: { background: '#0b0d0f', foreground: '#e6e8eb' }, scrollback: 5000 })
-      : null
-    if (xterm !== null) {
-      xterm.open(termEl)
-      termEl.style.height = '240px'
-      xterm.onData((data) => { window.deck.ptyWrite(data) })
-    }
-    const stripAnsi = (text) => text.replace(/\u001b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\u001b\][^\u0007]*\u0007/g, '')
-    const termAppend = (text) => {
-      if (xterm !== null) { xterm.write(text); return }
-      termEl.textContent = (termEl.textContent + stripAnsi(text)).slice(-20000)
-      termEl.scrollTop = termEl.scrollHeight
-    }
-    window.deck.onPtyEvent((event) => {
-      if (event.type === 'data') termAppend(event.data || '')
-      else if (event.type === 'ready') document.getElementById('term-status').textContent = '已启动'
-      else if (event.type === 'exit') document.getElementById('term-status').textContent = '已退出 (code ' + event.code + ')'
-      else if (event.type === 'error') termAppend('\n[错误] ' + (event.message || 'unknown'))
-    })
-    document.getElementById('term-start').addEventListener('click', async () => {
-      const status = await window.deck.ptyStart()
-      document.getElementById('term-status').textContent = status.message
-    })
-    document.getElementById('term-stop').addEventListener('click', async () => { await window.deck.ptyStop() })
-    document.getElementById('term-clear').addEventListener('click', () => { if (xterm !== null) xterm.clear(); else termEl.textContent = '' })
-    const sendTerm = async () => {
-      const field = document.getElementById('term-input')
-      if (!field.value.trim()) return
-      await window.deck.ptyWrite(field.value + '\r')
-      field.value = ''
-    }
-    document.getElementById('term-send').addEventListener('click', sendTerm)
-    document.getElementById('term-input').addEventListener('keydown', (event) => { if (event.key === 'Enter') sendTerm() })
-
-    document.getElementById('run-cmd').addEventListener('click', async () => {
-      const input = document.getElementById('cmd')
-      const command = input.value.trim()
-      const out = document.getElementById('cmd-out')
-      if (!command) return
-      out.textContent = '$ ' + command + '\n…'
-      const result = await window.deck.runCommand(command)
-      out.textContent = '$ ' + command + '\n' + (result.out || '') + (result.err ? '\n[stderr]\n' + result.err : '') + '\n[exit ' + result.code + ' · ' + result.ms + ' ms]'
-    })
-    document.getElementById('export-caps').addEventListener('click', async () => {
-      const paths = await window.deck.exportCapabilities()
-      statusEl.textContent = '已导出：' + paths.markdown + '\n' + paths.json
-    })
-    let pendingUpdate = null
-    document.getElementById('check-update').addEventListener('click', async () => {
-      const status = await window.deck.checkUpdate()
-      statusEl.className = status.hasUpdate ? '' : 'muted'
-      statusEl.textContent = status.message + '（当前 ' + status.current + '）'
-      pendingUpdate = status.hasUpdate && status.url !== null ? status : null
-      if (pendingUpdate !== null) {
-        const out = document.getElementById('install-log')
-        out.textContent = '发现新版本 ' + status.latest + '，点「下载并打开安装包」'
-      }
-    })
-    document.getElementById('download-update').addEventListener('click', async () => {
-      if (pendingUpdate === null) { statusEl.textContent = '先检查更新'; return }
-      const result = await window.deck.downloadUpdate(pendingUpdate.url, pendingUpdate.sha256)
-      statusEl.textContent = result.message + (result.path ? ('：' + result.path) : '')
-    })
-    loadSnapshots()
-    document.getElementById('install-market').addEventListener('click', async () => {
-      const spec = '@deepseek-ai/dsh-experimental-plugin-market-bundle@0.3.0-rc.1'
-      const out = document.getElementById('install-log')
-      document.getElementById('spec').value = spec
-      out.textContent = '正在安装官方市场 ' + spec + ' …'
-      const result = await window.deck.installPlugin(spec)
-      out.textContent = (result.ok ? '✓ 官方市场已就绪（可回滚）' : '✗ 安装失败，已回滚') + '\n' + result.lines.join('\n')
-      if (result.ok) renderCapabilities(await window.deck.capabilities())
-    })
-    document.getElementById('restart').addEventListener('click', () => window.deck.restart())
-    document.getElementById('quit').addEventListener('click', () => window.deck.quit())
+    hint.textContent = 'preload 桥未加载'
   }
 </script></body></html>
