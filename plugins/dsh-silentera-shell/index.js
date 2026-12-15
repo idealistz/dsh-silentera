@@ -89,6 +89,21 @@ export function apply(ctx) {
     host: 'independent',
     description: '报告 DSH SilentEra 壳状态：数据根、Profile 列表、快照数量。只读。',
     parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          product: { type: 'string', required: true },
+          dataRoot: { type: 'string', required: true },
+          backups: { type: 'integer', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: 'DSH SilentEra：数据根 ' + value.dataRoot + '，快照 ' + value.backups + ' 份。',
+      }],
+    },
     execute: () => ({
       product: 'DSH SilentEra',
       dataRoot: dataRoot(),
