@@ -20,7 +20,10 @@
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@deepseek-ai/dsh": "0.3.0-rc.1"
+    "@deepseek-ai/dsh": "0.3.0-rc.1",
+    "@xterm/xterm": "6.0.0",
+    "node-pty": "1.2.0-beta.15",
+    "selfsigned": "^3.0.1"
   },
   "devDependencies": {
     "electron": "^45.7.0",
