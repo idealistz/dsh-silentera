@@ -22,7 +22,7 @@ dsh 内核（profile）       ← 官方 Web UI + 我们的壳插件
 
 ## 三、插件清单（最小实现）
 
-| 文件 | 作用 |
+| 文件 | 作用（已实现） |
 |---|---|
 | `package.json` | `dsh.bundle.patch` 指向 cordis.patch.yml；`dsh.client` 声明浏览器半边 |
 | `cordis.patch.yml` | 插入一行 node 插件（`id: silentera-shell`）与一行 client 插件 |
