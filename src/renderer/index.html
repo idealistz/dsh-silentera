@@ -87,6 +87,7 @@
     <input id="spec" placeholder="包名@版本，例如 @deepseek-ai/dsh-experimental-plugin-market-bundle@0.3.0-rc.1"
       style="flex:1;padding:5px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb" />
     <button id="install">安装</button>
+    <button id="install-market">一键装官方市场</button>
   </div>
   <div id="install-log" class="muted" style="margin-top:8px;white-space:pre-wrap"></div>
 
@@ -360,6 +361,15 @@
       statusEl.textContent = status.message + '（当前 ' + status.current + '）'
     })
     loadSnapshots()
+    document.getElementById('install-market').addEventListener('click', async () => {
+      const spec = '@deepseek-ai/dsh-experimental-plugin-market-bundle@0.3.0-rc.1'
+      const out = document.getElementById('install-log')
+      document.getElementById('spec').value = spec
+      out.textContent = '正在安装官方市场 ' + spec + ' …'
+      const result = await window.deck.installPlugin(spec)
+      out.textContent = (result.ok ? '✓ 官方市场已就绪（可回滚）' : '✗ 安装失败，已回滚') + '\n' + result.lines.join('\n')
+      if (result.ok) renderCapabilities(await window.deck.capabilities())
+    })
     document.getElementById('restart').addEventListener('click', () => window.deck.restart())
     document.getElementById('quit').addEventListener('click', () => window.deck.quit())
   }
