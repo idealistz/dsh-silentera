@@ -6,11 +6,12 @@
  * 所有读取均以 DSH_HOME（壳传入的数据根）为准，只读、无副作用。
  */
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 import { join } from 'node:path'
 
 export const name = 'silentera-shell'
 
-export const inject = ['webServer']
+export const inject = ['webServer', 'tools']
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
 
@@ -79,4 +80,23 @@ export function apply(ctx) {
     userLayer: readOptional('deck.patch.yml'),
     capabilityLayer: readOptional('deck.capabilities.yml'),
   }))
+
+  // 内核能力：把壳的只读状态注册成一个模型可调用的工具。
+  // 工具定义在个别内核版本上需要额外的输出描述，注册失败不能连带路由失效。
+  try {
+  ctx.effect(() => ctx.tools.register(defineTool({
+    name: 'silentera_status',
+    host: 'independent',
+    description: '报告 DSH SilentEra 壳状态：数据根、Profile 列表、快照数量。只读。',
+    parameters: {},
+    execute: () => ({
+      product: 'DSH SilentEra',
+      dataRoot: dataRoot(),
+      profiles: listProfiles(),
+      backups: listBackups().length,
+    }),
+  })))
+  } catch (error) {
+    console.warn('[silentera-shell] tool registration skipped:', error?.message ?? error)
+  }
 }
