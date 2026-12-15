@@ -1,0 +1,29 @@
+appId: com.silentera.dshdeck
+productName: DSH SilentEra
+directories:
+  output: out
+  buildResources: build
+files:
+  - dist/**/*
+  - electron-builder.yml
+asar: true
+# node-pty is a native addon used by the PTY SIDECAR, which runs under Node, not
+# Electron, so it must stay unpacked and pristine.
+asarUnpack:
+  - node_modules/node-pty/**/*
+win:
+  target:
+    - nsis
+  # Signing is deliberately absent: an unsigned installer must never be shipped as
+  # an auto-update source. Set CSC_LINK/CSC_KEY_PASSWORD in CI when a certificate exists.
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+mac:
+  target:
+    - dmg
+  hardenedRuntime: true
+linux:
+  target:
+    - AppImage
