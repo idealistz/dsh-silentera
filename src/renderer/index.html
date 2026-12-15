@@ -97,6 +97,7 @@
     <button id="restart">重启宿主</button>
     <button id="backup">备份数据</button>
     <button id="check-update">检查更新</button>
+    <button id="export-caps">导出能力清单</button>
     <button id="quit">退出</button>
   </div>
 </div>
@@ -354,6 +355,10 @@
       out.textContent = '$ ' + command + '\n…'
       const result = await window.deck.runCommand(command)
       out.textContent = '$ ' + command + '\n' + (result.out || '') + (result.err ? '\n[stderr]\n' + result.err : '') + '\n[exit ' + result.code + ' · ' + result.ms + ' ms]'
+    })
+    document.getElementById('export-caps').addEventListener('click', async () => {
+      const paths = await window.deck.exportCapabilities()
+      statusEl.textContent = '已导出：' + paths.markdown + '\n' + paths.json
     })
     document.getElementById('check-update').addEventListener('click', async () => {
       const status = await window.deck.checkUpdate()

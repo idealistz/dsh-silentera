@@ -10,6 +10,7 @@ import { HostSupervisor } from './host-supervisor'
 import { log, openLogger } from './logger'
 import { assertProfileName, cloneProfile, createProfile, deleteProfile, ensureShellPatch, listProfiles } from './profiles'
 import { backupData, listBackups, restoreBackup } from './backup'
+import { exportCapabilities } from './export'
 import { installBundle } from './install-transaction'
 import { ensureCertificate, lanArgs, localAddresses } from './lan'
 import { PtySupervisor } from './pty-supervisor'
@@ -348,6 +349,13 @@ function registerIpc(): void {
   ipcMain.handle(IPC.checkUpdate, async (event) => {
     assertTrusted(event)
     return checkForUpdate(app.getVersion())
+  })
+  ipcMain.handle(IPC.exportCapabilities, async (event) => {
+    assertTrusted(event)
+    const snapshot = await capabilitySnapshot()
+    const paths = exportCapabilities(dataRoot, snapshot)
+    log('shell', 'capabilities exported to ' + paths.json)
+    return paths
   })
   ipcMain.handle(IPC.systemPrefs, (event) => {
     assertTrusted(event)

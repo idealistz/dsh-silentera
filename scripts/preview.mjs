@@ -55,6 +55,7 @@ const mock = [
   "    systemPrefs: async () => ({ autostart: false, dataRoot: 'C:/Users/x/.dsh-silentera' }),",
   "    setAutostart: async () => ({ autostart: true, dataRoot: 'C:/Users/x/.dsh-silentera' }),",
   "    openDataDir: async () => 'C:/Users/x/.dsh-silentera',",
+  "    exportCapabilities: async () => ({ json: 'exports/x-capabilities.json', markdown: 'exports/x-capabilities.md' }),",
   '  };',
 ].join('\n')
 
