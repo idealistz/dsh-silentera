@@ -8,6 +8,7 @@ export interface UpdateStatus {
   latest: string | null
   hasUpdate: boolean
   url: string | null
+  sha256: string | null
   message: string
 }
 
@@ -28,17 +29,17 @@ function compare(a: string, b: string): number {
 export async function checkForUpdate(current: string): Promise<UpdateStatus> {
   const feed = process.env['SILENTERA_UPDATE_URL']?.trim()
   if (feed === undefined || feed.length === 0) {
-    return { current, latest: null, hasUpdate: false, url: null, message: '未配置更新源（设置 SILENTERA_UPDATE_URL 后可用）' }
+    return { current, latest: null, hasUpdate: false, url: null, sha256: null, message: '未配置更新源（设置 SILENTERA_UPDATE_URL 后可用）' }
   }
   try {
     const response = await fetch(feed, { signal: AbortSignal.timeout(TIMEOUT_MS) })
     if (response.status !== 200) {
-      return { current, latest: null, hasUpdate: false, url: feed, message: '更新源返回 ' + response.status }
+      return { current, latest: null, hasUpdate: false, url: feed, sha256: null, message: '更新源返回 ' + response.status }
     }
-    const body = (await response.json()) as { version?: unknown; url?: unknown; notes?: unknown }
+    const body = (await response.json()) as { version?: unknown; url?: unknown; sha256?: unknown; notes?: unknown }
     const latest = typeof body.version === 'string' ? body.version : null
     if (latest === null) {
-      return { current, latest: null, hasUpdate: false, url: feed, message: '更新源缺少 version 字段' }
+      return { current, latest: null, hasUpdate: false, url: feed, sha256: null, message: '更新源缺少 version 字段' }
     }
     const hasUpdate = compare(latest, current) > 0
     return {
@@ -46,9 +47,10 @@ export async function checkForUpdate(current: string): Promise<UpdateStatus> {
       latest,
       hasUpdate,
       url: typeof body.url === 'string' ? body.url : null,
+      sha256: typeof body.sha256 === 'string' ? body.sha256 : null,
       message: hasUpdate ? '发现新版本 ' + latest : '已是最新版本',
     }
   } catch (error) {
-    return { current, latest: null, hasUpdate: false, url: feed, message: '检查失败：' + (error as Error).message }
+    return { current, latest: null, hasUpdate: false, url: feed, sha256: null, message: '检查失败：' + (error as Error).message }
   }
 }

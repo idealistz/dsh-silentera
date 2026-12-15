@@ -3,68 +3,124 @@
 <title>DSH SilentEra</title>
 <link rel="stylesheet" href="vendor/xterm.css" />
 <style>
-  :root{color-scheme:dark}
-  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111214;color:#e6e8eb;
-    font:14px/1.6 ui-sans-serif,system-ui,'Segoe UI',sans-serif}
-  .card{width:min(860px,96vw);padding:22px;border:1px solid #23262b;border-radius:12px;background:#16181c}
-  h1{font-size:16px;margin:0 0 4px;font-weight:600}
-  h2{font-size:13px;margin:18px 0 6px;opacity:.85;font-weight:600}
-  .sub{opacity:.55;font-size:12px;margin-bottom:14px}
-  .row{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #1d2024}
-  .name{font-family:ui-monospace,Consolas,monospace;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .tag{font-size:11px;padding:1px 6px;border-radius:999px;border:1px solid #33383d;opacity:.75}
-  .tag.off{color:#ff8f8f;border-color:#5a2a2a}
-  .tag.on{color:#8fd6a4;border-color:#2a5a35}
-  button{padding:4px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb;cursor:pointer}
-  button:disabled{opacity:.45;cursor:default}
-  .scroller{max-height:260px;overflow:auto}
-  .preset{border:1px solid #23262b;border-radius:8px;padding:8px 10px;margin-bottom:8px}
+  :root{
+    color-scheme:dark;
+    --bg:#1b1b1c; --bg-elevated:#232326; --bg-sunken:#141416;
+    --fg:#f9fafb; --fg-muted:#9a9ba1; --border:#2f3033; --border-strong:#3a3b40;
+    --accent:#4d7cfe; --danger:#ff8f8f; --ok:#7ddc9a;
+    --radius:8px;
+    --font:ui-sans-serif,system-ui,'Segoe UI',sans-serif;
+    --mono:ui-monospace,Consolas,'Cascadia Mono',monospace;
+  }
+  [data-theme="light"]{
+    color-scheme:light;
+    --bg:#f9fafb; --bg-elevated:#ffffff; --bg-sunken:#f1f2f4;
+    --fg:#111214; --fg-muted:#5f6165; --border:#e3e5e8; --border-strong:#d3d6da;
+  }
+  html,body{height:100%}
+  body{margin:0;display:grid;grid-template-columns:224px 1fr;height:100vh;background:var(--bg);color:var(--fg);font:13px/1.6 var(--font)}
+  .side{display:flex;flex-direction:column;gap:2px;padding:14px 10px;background:var(--bg-sunken);border-right:1px solid var(--border)}
+  .brand{display:flex;align-items:center;gap:8px;padding:4px 8px 14px}
+  .brand .dot{width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,#4d7cfe,#7b5cff)}
+  .brand .name{font-weight:600;font-size:13px}
+  .brand .ver{font-size:11px;color:var(--fg-muted)}
+  .nav{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:var(--radius);background:transparent;color:var(--fg-muted);
+    border:0;cursor:pointer;text-align:left;font:13px var(--font);width:100%}
+  .nav:hover{background:var(--bg-elevated);color:var(--fg)}
+  .nav.active{background:var(--bg-elevated);color:var(--fg);box-shadow:inset 0 0 0 1px var(--border)}
+  .spacer{flex:1}
+  .pane{overflow:auto;padding:22px 26px 40px}
+  .pane-inner{max-width:900px;margin:0 auto}
+  h1{font-size:15px;margin:0 0 2px;font-weight:600;letter-spacing:.2px}
+  h2{font-size:12px;letter-spacing:.4px;text-transform:uppercase;margin:22px 0 8px;color:var(--fg-muted);font-weight:600}
+  .sub{color:var(--fg-muted);font-size:12px;margin:0 0 4px}
+  .panel{background:var(--bg-elevated);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+  .row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)}
+  .row:last-child{border-bottom:0}
+  .name{font-family:var(--mono);font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--border-strong);color:var(--fg-muted)}
+  .tag.off{color:var(--danger);border-color:rgba(255,143,143,.35)}
+  .tag.on{color:var(--ok);border-color:rgba(125,220,154,.35)}
+  button{padding:5px 11px;border-radius:7px;border:1px solid var(--border-strong);background:var(--bg-elevated);color:var(--fg);cursor:pointer;font:12px var(--font)}
+  button:hover{border-color:var(--accent)}
+  button:disabled{opacity:.45;cursor:default;border-color:var(--border)}
+  .field{flex:1;padding:6px 10px;border-radius:7px;border:1px solid var(--border-strong);background:var(--bg-sunken);color:var(--fg);font:12px var(--mono)}
+  pre{background:var(--bg-sunken);border:1px solid var(--border);color:var(--fg);border-radius:var(--radius);padding:10px}
+  input:focus{outline:none;border-color:var(--accent)}
+  .scroller{max-height:280px;overflow:auto}
+  .preset{border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;margin-bottom:8px;background:var(--bg-elevated)}
   .preset .head{display:flex;gap:8px;align-items:center}
   .preset .body{display:none;margin-top:6px}
   .preset.open .body{display:block}
-  .muted{opacity:.5;font-size:12px}
-  #status{margin-top:14px;font-size:13px}
-  #status.err{color:#ff8f8f}
-  .term-shell{height:240px;border:1px solid #23262b;border-radius:8px;padding:6px;background:#0b0d0f}
+  .muted{color:var(--fg-muted);font-size:12px}
+  #status{margin-top:16px;font-size:12px;color:var(--fg-muted);white-space:pre-wrap}
+  #status.err{color:var(--danger)}
+  .term-shell{height:260px;border:1px solid var(--border);border-radius:var(--radius);padding:6px;background:var(--bg-sunken)}
+  .section{scroll-margin-top:16px}
+  /* The window uses a hidden title bar; this strip is the drag region and leaves
+     room on the right for the OS window controls drawn by titleBarOverlay. */
+  .titlebar{position:fixed;inset:0 0 auto 0;height:40px;-webkit-app-region:drag;z-index:10;
+    background:linear-gradient(var(--bg),transparent);pointer-events:none}
+  .titlebar .pad{position:absolute;right:140px;top:0;bottom:0;left:0}
+  .pane{padding-top:56px}
 </style></head>
-<body><div class="card">
-  <h1>DSH SilentEra</h1>
-  <div class="sub">能力清单直接取自官方 <code>--dump-config</code> 合成树 · 开关写入 deck.capabilities.yml</div>
+<body>
+  <div class="titlebar"></div>
+  <aside class="side">
+    <div class="brand">
+      <span class="dot"></span>
+      <span><div class="name">DSH SilentEra</div><div class="ver">静默纪元科技 · SilentEra</div></span>
+    </div>
+    <button class="nav active" data-target="sec-profile">Profile</button>
+    <button class="nav" data-target="sec-presets">Preset</button>
+    <button class="nav" data-target="sec-plugins">插件</button>
+    <button class="nav" data-target="sec-caps">能力条目</button>
+    <button class="nav" data-target="sec-snapshots">快照</button>
+    <button class="nav" data-target="sec-system">系统</button>
+    <button class="nav" data-target="sec-lan">局域网</button>
+    <button class="nav" data-target="sec-term">终端</button>
+    <button class="nav" data-target="sec-install">插件安装</button>
+    <div class="spacer"></div>
+    <div class="muted" id="host-status" style="padding:6px 10px">未连接</div>
+  </aside>
+  <main class="pane"><div class="pane-inner">
+  <h1>控制面板</h1>
+  <div class="sub">能力清单取自官方 <code>--dump-config</code> 合成树 · 开关写入 deck.capabilities.yml</div>
 
-  <h2>Profile</h2>
+  <h2 id="sec-profile" class="section">Profile</h2>
   <div id="profiles"></div>
   <div style="display:flex;gap:8px;margin-top:8px">
-    <input id="new-profile" placeholder="新 profile 名称（例如 sandbox）"
-      style="flex:1;padding:5px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb" />
+    <input class="field" id="new-profile" placeholder="新 profile 名称（例如 sandbox）"
+      />
     <button id="create-profile">新建</button>
   </div>
 
-  <h2>Preset（官方装配单位）<span class="muted" id="preset-summary"></span></h2>
+  <h2 id="sec-presets" class="section">Preset<span class="muted" id="preset-summary"></span></h2>
   <div id="presets"></div>
 
-  <h2>插件（按来源）<span class="muted" id="plugin-summary"></span></h2>
+  <h2 id="sec-plugins" class="section">插件<span class="muted" id="plugin-summary"></span></h2>
   <div id="plugins" class="scroller"></div>
 
-  <h2>宿主平面条目（可开关）<span class="muted" id="cap-summary"></span></h2>
+  <h2 id="sec-caps" class="section">能力条目<span class="muted" id="cap-summary"></span></h2>
   <div id="capabilities" class="scroller"></div>
 
-  <h2>快照（作者文件，可一键恢复）<span class="muted" id="snap-summary"></span></h2>
+  <h2 id="sec-snapshots" class="section">快照<span class="muted" id="snap-summary"></span></h2>
   <div id="snapshots" class="scroller"></div>
 
-  <h2>系统<span class="muted" id="sys-summary"></span></h2>
+  <h2 id="sec-system" class="section">系统<span class="muted" id="sys-summary"></span></h2>
   <div style="display:flex;gap:8px;margin:6px 0;flex-wrap:wrap">
     <button id="autostart-toggle">开机自启：未知</button>
     <button id="open-data-dir">打开数据目录</button>
     <button id="choose-data-dir">选择数据目录（重启生效）</button>
   </div>
 
-  <h2>局域网访问<span class="muted" id="lan-summary">关闭</span></h2>
+  <h2 id="sec-lan" class="section">局域网访问<span class="muted" id="lan-summary">关闭</span></h2>
   <div style="display:flex;gap:8px;margin:6px 0">
     <button id="lan-toggle">开启局域网访问</button>
   </div>
   <div id="lan-urls" class="muted" style="white-space:pre-wrap"></div>
 
-  <h2>终端（PTY）<span class="muted" id="term-status">未启动</span></h2>
+  <h2 id="sec-term" class="section">终端<span class="muted" id="term-status">未启动</span></h2>
   <div style="display:flex;gap:8px;margin:6px 0">
     <button id="term-start">启动</button>
     <button id="term-stop">停止</button>
@@ -72,23 +128,23 @@
   </div>
   <div id="term" class="term-shell"></div>
   <div style="display:flex;gap:8px;margin-top:8px">
-    <input id="term-input" placeholder="输入命令后回车（真 PTY，支持交互）"
-      style="flex:1;padding:5px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb;font-family:ui-monospace,Consolas,monospace" />
+    <input class="field" id="term-input" placeholder="输入命令后回车（真 PTY，支持交互）"
+      />
     <button id="term-send">发送</button>
   </div>
 
   <h2>命令面板<span class="muted">（一次性命令，输出落盘）</span></h2>
   <div style="display:flex;gap:8px;margin-top:6px">
-    <input id="cmd" placeholder="例如 Get-Date / npm -v"
-      style="flex:1;padding:5px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb" />
+    <input class="field" id="cmd" placeholder="例如 Get-Date / npm -v"
+      />
     <button id="run-cmd">运行</button>
   </div>
   <pre id="cmd-out" style="margin-top:8px;max-height:200px;overflow:auto;background:#0d0f11;border:1px solid #23262b;border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap"></pre>
 
-  <h2>安装插件（事务化：失败自动回滚）</h2>
+  <h2 id="sec-install" class="section">安装插件<span class="muted">事务化 · 失败自动回滚</span></h2>
   <div style="display:flex;gap:8px;margin-top:6px">
-    <input id="spec" placeholder="包名@版本，例如 @deepseek-ai/dsh-experimental-plugin-market-bundle@0.3.0-rc.1"
-      style="flex:1;padding:5px 10px;border-radius:6px;border:1px solid #33383d;background:#1a1d21;color:#e6e8eb" />
+    <input class="field" id="spec" placeholder="包名@版本，例如 @deepseek-ai/dsh-experimental-plugin-market-bundle@0.3.0-rc.1"
+      />
     <button id="install">安装</button>
     <button id="install-market">一键装官方市场</button>
   </div>
@@ -101,15 +157,35 @@
     <button id="backup">备份数据</button>
     <button id="check-update">检查更新</button>
     <button id="export-caps">导出能力清单</button>
+    <button id="download-update">下载并打开安装包</button>
     <button id="quit">退出</button>
   </div>
-</div>
+  </div></main>
 <script src="vendor/xterm.js"></script>
 <script>
   const profilesEl = document.getElementById('profiles')
   const presetsEl = document.getElementById('presets')
   const capsEl = document.getElementById('capabilities')
   const statusEl = document.getElementById('status')
+  const navButtons = Array.from(document.querySelectorAll('.nav'))
+  navButtons.forEach((button) => button.addEventListener('click', () => {
+    const target = document.getElementById(button.dataset.target)
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    navButtons.forEach((other) => other.classList.toggle('active', other === button))
+  }))
+  Promise.resolve(window.deck?.theme()).then((theme) => { if (theme) document.documentElement.dataset['theme'] = theme }).catch(() => {})
+  window.deck?.onTheme((theme) => {
+    document.documentElement.dataset['theme'] = theme
+    if (xterm !== null) {
+      xterm.options.theme = theme === 'light'
+        ? { background: '#f1f2f4', foreground: '#111214' }
+        : { background: '#141416', foreground: '#f9fafb' }
+    }
+  })
+  window.deck?.getState().then((state) => {
+    const badge = document.getElementById('host-status')
+    if (badge) badge.textContent = state.status === 'ready' ? '内核已就绪' : state.status
+  }).catch(() => {})
   let profileSnapshot = null
   let caps = null
 
@@ -254,6 +330,8 @@
   }
 
   function renderState(state) {
+    const badge = document.getElementById('host-status')
+    if (badge) badge.textContent = state.status === 'ready' ? '内核已就绪' : state.status
     statusEl.className = state.status === 'failed' ? 'err' : ''
     statusEl.textContent = state.status === 'ready' ? '内核已就绪'
       : state.status === 'starting' ? '正在启动内核宿主… (pid ' + state.pid + ')'
@@ -378,10 +456,21 @@
       const paths = await window.deck.exportCapabilities()
       statusEl.textContent = '已导出：' + paths.markdown + '\n' + paths.json
     })
+    let pendingUpdate = null
     document.getElementById('check-update').addEventListener('click', async () => {
       const status = await window.deck.checkUpdate()
       statusEl.className = status.hasUpdate ? '' : 'muted'
       statusEl.textContent = status.message + '（当前 ' + status.current + '）'
+      pendingUpdate = status.hasUpdate && status.url !== null ? status : null
+      if (pendingUpdate !== null) {
+        const out = document.getElementById('install-log')
+        out.textContent = '发现新版本 ' + status.latest + '，点「下载并打开安装包」'
+      }
+    })
+    document.getElementById('download-update').addEventListener('click', async () => {
+      if (pendingUpdate === null) { statusEl.textContent = '先检查更新'; return }
+      const result = await window.deck.downloadUpdate(pendingUpdate.url, pendingUpdate.sha256)
+      statusEl.textContent = result.message + (result.path ? ('：' + result.path) : '')
     })
     loadSnapshots()
     document.getElementById('install-market').addEventListener('click', async () => {

@@ -15,6 +15,8 @@ import { installBundle } from './install-transaction'
 import { ensureCertificate, lanArgs, localAddresses } from './lan'
 import { PtySupervisor } from './pty-supervisor'
 import { runCommand } from './shell-runner'
+import { currentTheme, watchTheme, windowChrome } from './theme'
+import { downloadUpdate } from './updater-download'
 import { checkForUpdate } from './updates'
 import { describePlugins } from './plugins'
 import { installApplicationMenu } from './menu'
@@ -59,11 +61,43 @@ log('shell', `host bin ${binPath}`)
 log('shell', `patches ${userPatchPath} -> ${capabilityPatchPathValue}`)
 log('shell', `profile ${currentProfile}`)
 
-app.on('second-instance', () => {
-  if (mainWindow === null) return
-  if (mainWindow.isMinimized()) mainWindow.restore()
-  mainWindow.focus()
+/**
+ * Ported from single-instance.ts with the part the shipped shell lacks: the second
+ * invocation's ARGUMENTS are honoured. `dsh-deck myprofile` re-targets the running
+ * shell instead of silently focusing a window on the old profile.
+ */
+app.on('second-instance', (_event, argv) => {
+  if (mainWindow !== null) {
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+  }
+  const requested = profileFromArgv(argv)
+  if (requested !== null && requested !== currentProfile) {
+    try {
+      assertProfileName(requested)
+      currentProfile = requested
+      patchSettings(dataRoot, { profile: requested })
+      log('shell', 'second instance switched profile to ' + requested)
+      startHost(currentProfile)
+    } catch (error) {
+      log('shell', 'second instance profile rejected: ' + String(error))
+    }
+  }
 })
+
+function profileFromArgv(argv: string[]): string | null {
+  const args = argv.slice(1)
+  for (let index = 0; index < args.length; index += 1) {
+    const value = args[index] ?? ''
+    if (value === '--profile') {
+      const next = args[index + 1]
+      return next !== undefined && next.length > 0 ? next : null
+    }
+    if (value.startsWith('--profile=')) return value.slice('--profile='.length)
+    if (!value.startsWith('-') && !value.endsWith('.js') && !value.endsWith('.asar') && index > 0) return value
+  }
+  return null
+}
 
 app.whenReady().then(async () => {
   await refreshLanArgs()
@@ -181,6 +215,8 @@ function startHost(profile: string): HostState {
 }
 
 function createWindow(): BrowserWindow {
+  const theme = currentTheme()
+  const chrome = windowChrome(theme)
   const window = new BrowserWindow({
     width: 1280,
     height: 840,
@@ -188,7 +224,12 @@ function createWindow(): BrowserWindow {
     minHeight: 600,
     show: false,
     title: 'DSH SilentEra',
-    backgroundColor: '#111214',
+    backgroundColor: chrome.backgroundColor,
+    // Ported from main.js:9176: a hidden title bar with the native overlay keeps
+    // the OS window controls while letting our own header own the strip below them.
+    ...(process.platform === 'win32'
+      ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { height: 40, color: chrome.captionColor, symbolColor: chrome.symbolColor } }
+      : {}),
     webPreferences: {
       preload: join(__dirname, '..', 'preload', 'index.js'),
       contextIsolation: true,
@@ -372,6 +413,17 @@ function registerIpc(): void {
     app.relaunch()
     app.exit(0)
     return target
+  })
+  ipcMain.handle(IPC.theme, (event): 'dark' | 'light' => {
+    assertTrusted(event)
+    return currentTheme()
+  })
+  ipcMain.handle(IPC.downloadUpdate, async (event, url: unknown, sha256: unknown) => {
+    assertTrusted(event)
+    if (typeof url !== 'string' || !/^https?:\/\//u.test(url)) throw new Error('invalid update url')
+    const result = await downloadUpdate({ dataRoot, url, ...(typeof sha256 === 'string' ? { sha256 } : {}) })
+    if (result.ok && result.path !== null) await shell.openPath(result.path)
+    return result
   })
   ipcMain.handle(IPC.systemPrefs, (event) => {
     assertTrusted(event)

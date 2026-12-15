@@ -30,6 +30,9 @@ export const IPC = {
   openDataDir: 'deck:open-data-dir',
   exportCapabilities: 'deck:export-capabilities',
   chooseDataDir: 'deck:choose-data-dir',
+  theme: 'deck:theme',
+  themeEvent: 'deck:theme-changed',
+  downloadUpdate: 'deck:download-update',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -108,6 +111,7 @@ export interface UpdateStatus {
   latest: string | null
   hasUpdate: boolean
   url: string | null
+  sha256?: string | null
   message: string
 }
 
@@ -144,6 +148,9 @@ export interface DeckBridge {
   openDataDir(): Promise<string>
   exportCapabilities(): Promise<{ json: string; markdown: string }>
   chooseDataDir(): Promise<string | null>
+  theme(): Promise<'dark' | 'light'>
+  onTheme(listener: (theme: 'dark' | 'light') => void): () => void
+  downloadUpdate(url: string, sha256?: string): Promise<{ ok: boolean; path: string | null; message: string }>
   runCommand(command: string): Promise<CommandResult>
   ptyStart(): Promise<{ ok: boolean; message: string }>
   ptyWrite(data: string): Promise<void>

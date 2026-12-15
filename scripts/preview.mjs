@@ -56,6 +56,9 @@ const mock = [
   "    setAutostart: async () => ({ autostart: true, dataRoot: 'C:/Users/x/.dsh-silentera' }),",
   "    openDataDir: async () => 'C:/Users/x/.dsh-silentera',",
   "    exportCapabilities: async () => ({ json: 'exports/x-capabilities.json', markdown: 'exports/x-capabilities.md' }),",
+  "    theme: async () => 'dark',",
+  "    onTheme: () => () => {},",
+  "    downloadUpdate: async () => ({ ok: true, path: 'updates/DSH-SilentEra-Setup.exe', message: '已下载并通过校验' }),",
   '  };',
 ].join('\n')
 

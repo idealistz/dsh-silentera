@@ -31,6 +31,13 @@ const bridge: DeckBridge = {
   openDataDir: () => ipcRenderer.invoke(IPC.openDataDir) as Promise<string>,
   exportCapabilities: () => ipcRenderer.invoke(IPC.exportCapabilities) as Promise<{ json: string; markdown: string }>,
   chooseDataDir: () => ipcRenderer.invoke(IPC.chooseDataDir) as Promise<string | null>,
+  theme: () => ipcRenderer.invoke(IPC.theme) as Promise<'dark' | 'light'>,
+  onTheme: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, theme: 'dark' | 'light'): void => listener(theme)
+    ipcRenderer.on(IPC.themeEvent, handler)
+    return () => { ipcRenderer.removeListener(IPC.themeEvent, handler) }
+  },
+  downloadUpdate: (url: string, sha256?: string) => ipcRenderer.invoke(IPC.downloadUpdate, url, sha256) as Promise<{ ok: boolean; path: string | null; message: string }>,
   runCommand: (command: string) => ipcRenderer.invoke(IPC.runCommand, command) as Promise<CommandResult>,
   ptyStart: () => ipcRenderer.invoke(IPC.ptyStart) as Promise<{ ok: boolean; message: string }>,
   ptyWrite: (data: string) => ipcRenderer.invoke(IPC.ptyWrite, data) as Promise<void>,
