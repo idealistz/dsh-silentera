@@ -1,0 +1,6 @@
+# Inserted by the DSH SilentEra shell as its own bundle, the same way the shipped
+# desktop inserts its desktop-next-webserver row: the shell contributes a row, it
+# never replaces the kernel's own composition.
+- insert:
+    - id: silentera-shell
+      name: 'dsh-silentera-shell'

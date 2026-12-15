@@ -10,3 +10,4 @@ out/
 .smoke*.log
 .env
 .env.local
+plugins/**/node_modules/

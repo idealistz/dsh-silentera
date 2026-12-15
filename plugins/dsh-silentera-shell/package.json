@@ -1,0 +1,13 @@
+{
+  "name": "dsh-silentera-shell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "description": "Shell capabilities exposed to the DSH kernel as a plugin (routes for the official settings surface).",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

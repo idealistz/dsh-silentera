@@ -8,7 +8,8 @@ import { readState, setHostSwitch, setPresetSwitch } from './capability-state'
 import { resolveDataRoot, writePointer } from './data-root'
 import { HostSupervisor } from './host-supervisor'
 import { log, openLogger } from './logger'
-import { assertProfileName, cloneProfile, createProfile, deleteProfile, ensureShellPatch, listProfiles } from './profiles'
+import { assertProfileName, cloneProfile, createProfile, deleteProfile, ensureShellPatch, listProfiles, profileDirectory } from './profiles'
+import { ensureShellPlugin } from './shell-plugin'
 import { backupData, listBackups, restoreBackup } from './backup'
 import { exportCapabilities } from './export'
 import { installBundle } from './install-transaction'
@@ -199,6 +200,8 @@ function patchPaths(): string[] {
 
 /** ONE host at a time: switching profiles stops the previous host first. */
 function startHost(profile: string): HostState {
+  // Ship the shell's own plugin before the host composes the tree.
+  ensureShellPlugin({ profileDir: profileDirectory(dataRoot, profile), sourceDir: join(app.getAppPath(), 'plugins', 'dsh-silentera-shell') })
   const previous = supervisor
   supervisor = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPaths: patchPaths(), extraArgs: lanExtraArgs })
   supervisor.onState((state) => {
