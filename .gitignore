@@ -57,3 +57,8 @@ plugins/**/node_modules/
 .index.html
 .dump.yml
 .market-dump.yml
+.electron-data/
+.data/
+.launch-out.txt
+.launch.cmd
+.launch-smoke.cmd
