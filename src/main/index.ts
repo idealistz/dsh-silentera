@@ -1,5 +1,6 @@
 import { app, BrowserWindow, Notification, dialog, ipcMain, shell } from 'electron'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dumpConfig, listPresets, parseEntries, presetMembership, presetRows } from './capabilities'
 import { capabilityPatchPath, ensureCapabilityPatch } from './capability-patch'
@@ -33,6 +34,12 @@ const TEMPLATE = (process.env['SILENTERA_TEMPLATE'] ?? 'web').trim() || null
 // A GPU process that cannot start is fatal for Chromium; this shell renders a
 // plain page, so software compositing is the safe default.
 app.disableHardwareAcceleration()
+
+// Keep Chromium's own state inside OUR data root. The default AppData path is
+// shared with any other Electron build of this app and produces
+// "Lock file can not be created: 拒绝访问" when a leftover instance owns it.
+const electronData = resolveElectronDataDir()
+app.setPath('userData', electronData)
 
 if (!app.requestSingleInstanceLock()) {
   process.stdout.write('another instance already owns the shell; exiting\n')
@@ -532,6 +539,24 @@ function registerIpc(): void {
   startHost(currentProfile)
     return capabilitySnapshot()
   })
+}
+
+/**
+ * Chromium needs a writable userData directory. Prefer our own data root, then the
+ * repository tree, then temp: an elevated or restricted launcher can be denied
+ * mkdir in the user profile, and a hard failure here kills the whole app at load.
+ */
+function resolveElectronDataDir(): string {
+  const candidates = [join(homedir(), '.dsh-silentera', 'electron'), join(app.getAppPath(), '.electron-data'), join(tmpdir(), 'dsh-silentera-electron')]
+  for (const candidate of candidates) {
+    try {
+      mkdirSync(candidate, { recursive: true })
+      return candidate
+    } catch {
+      // try the next candidate
+    }
+  }
+  return app.getPath('userData')
 }
 
 /** The PTY sidecar runs under a plain Node runtime so node-pty matches the Node ABI. */

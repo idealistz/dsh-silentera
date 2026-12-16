@@ -1,0 +1,13 @@
+LAUNCH 2026/12/17 ����  2:17:59.36 
+
+2026-12-16T18:17:59.504Z [shell] data root F:\00.project\01-DSH-DEKTOP\.data
+2026-12-16T18:17:59.505Z [shell] host bin F:\00.project\01-DSH-DEKTOP\node_modules\@deepseek-ai\dsh\lib\bin.js
+2026-12-16T18:17:59.506Z [shell] patches F:\00.project\01-DSH-DEKTOP\.data\deck.patch.yml -> F:\00.project\01-DSH-DEKTOP\.data\deck.capabilities.yml
+2026-12-16T18:17:59.506Z [shell] profile deck
+2026-12-16T18:17:59.573Z [host] spawn {"profile":"deck","bin":"F:\\00.project\\01-DSH-DEKTOP\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js","args":["--profile","deck","--from-default-profile","web","--patch","F:\\00.project\\01-DSH-DEKTOP\\.data\\deck.patch.yml","--patch","F:\\00.project\\01-DSH-DEKTOP\\.data\\deck.capabilities.yml","--port","0","--no-open"]}
+[7536:1217/021759.587:ERROR:content\browser\gpu\gpu_process_host.cc:1038] GPU process launch failed: error_code=18
+[7536:1217/021759.588:ERROR:components\viz\host\persistent_cache_sandboxed_file_factory.cc:153] Failed to open persistent cache files in directory "F:\00.project\01-DSH-DEKTOP\.electron-data\GPUPersistentCache\DawnGraphiteCache\2JD522KGAVZBDYSMLDQG4QTFO5CQSE2Y", error: 0: 另一个程序正在使用此文件，进程无法访问。 (0x20)
+[7536:1217/021759.601:ERROR:content\browser\gpu\gpu_process_host.cc:1038] GPU process launch failed: error_code=18
+[7536:1217/021759.602:ERROR:content\browser\gpu\gpu_process_host.cc:1038] GPU process launch failed: error_code=18
+[7536:1217/021759.602:FATAL:content\browser\gpu\gpu_data_manager_impl_private.cc:389] GPU process isn't usable. Goodbye.
+EXIT=-2147483645 
