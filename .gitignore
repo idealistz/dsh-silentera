@@ -62,3 +62,4 @@ plugins/**/node_modules/
 .launch-out.txt
 .launch.cmd
 .launch-smoke.cmd
+out/

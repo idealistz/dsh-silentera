@@ -26,8 +26,12 @@
     "selfsigned": "^3.0.1"
   },
   "devDependencies": {
+    "@types/node": "^22.13.1",
     "electron": "^45.7.0",
-    "typescript": "^5.7.3",
-    "@types/node": "^22.13.1"
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.7.3"
+  },
+  "dshSilentEra": {
+    "hostBin": "F:/00.project/01-DSH-DEKTOP/node_modules/@deepseek-ai/dsh/lib/bin.js"
   }
 }

@@ -1,5 +1,5 @@
 import { app, BrowserWindow, Notification, dialog, ipcMain, shell } from 'electron'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dumpConfig, listPresets, parseEntries, presetMembership, presetRows } from './capabilities'
@@ -580,9 +580,15 @@ function resolvePnpm(): string {
 function resolveHostBin(): string {
   const override = process.env['SILENTERA_BIN']?.trim()
   if (override !== undefined && override.length > 0 && existsSync(override)) return override
+  const manifest = (() => {
+    try { return JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as { dshSilentEra?: { hostBin?: string } } } catch { return {} }
+  })()
+  const baked = manifest.dshSilentEra?.hostBin
   const candidates = [
+    ...(baked !== undefined ? [baked] : []),
     join(app.getAppPath(), 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
     join(__dirname, '..', '..', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
+    join(process.resourcesPath, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
   ]
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate
