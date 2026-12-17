@@ -63,3 +63,4 @@ plugins/**/node_modules/
 .launch.cmd
 .launch-smoke.cmd
 out/
+.launch-err.txt
