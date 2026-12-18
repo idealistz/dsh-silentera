@@ -124,6 +124,10 @@ app.whenReady().then(async () => {
     })
   })
   registerIpc()
+  watchTheme((theme) => {
+    if (mainWindow === null || mainWindow.isDestroyed()) return
+    mainWindow.webContents.send(IPC.themeEvent, theme)
+  })
   startHost(currentProfile)
 }).catch((error: unknown) => {
   log('shell', 'ready failed: ' + String(error))
@@ -211,19 +215,32 @@ function patchPaths(): string[] {
 
 /** ONE host at a time: switching profiles stops the previous host first. */
 function startHost(profile: string): HostState {
-  // Ship the shell's own plugin before the host composes the tree.
-  ensureShellPlugin({ profileDir: profileDirectory(dataRoot, profile), sourceDir: join(app.getAppPath(), 'plugins', 'dsh-silentera-shell') })
+  const profileDir = profileDirectory(dataRoot, profile)
+  // Ship the shell's own plugin before the host composes the tree. A brand-new
+  // profile has no manifest yet, so the kernel creates it on this boot and the
+  // plugin is added on the ready edge followed by one more boot.
+  ensureShellPlugin({ profileDir, sourceDir: join(app.getAppPath(), 'plugins', 'dsh-silentera-shell') })
   const previous = supervisor
-  supervisor = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPaths: patchPaths(), extraArgs: lanExtraArgs, nodeExecPath: resolveNode() })
-  supervisor.onState((state) => {
+  const next = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPaths: patchPaths(), extraArgs: lanExtraArgs, nodeExecPath: resolveNode() })
+  supervisor = next
+  let pluginChecked = false
+  next.onState((state) => {
     if (mainWindow === null || mainWindow.isDestroyed()) return
     mainWindow.webContents.send(IPC.stateEvent, state)
     if (state.status === 'ready' && state.url !== null) void loadHostUi(mainWindow, state.url)
+    if (state.status === 'ready' && !pluginChecked) {
+      pluginChecked = true
+      const added = ensureShellPlugin({ profileDir, sourceDir: join(app.getAppPath(), 'plugins', 'dsh-silentera-shell') })
+      if (added) {
+        log('shell', 'shell plugin installed after profile init; restarting host')
+        startHost(profile)
+      }
+    }
     if (state.status === 'failed') {
       new Notification({ title: 'DSH SilentEra', body: '内核宿主启动失败：' + (state.error ?? 'unknown') }).show()
     }
   })
-  const started = supervisor.start()
+  const started = next.start()
   if (previous !== null) void previous.stop()
   return started
 }
