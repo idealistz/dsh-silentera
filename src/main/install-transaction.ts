@@ -87,6 +87,8 @@ export async function installBundle(options: {
   profile: string
   spec: string
   pnpmPath: string
+  /** Node runtime for pnpm; Electron's bundled Node is not a supported kernel runtime. */
+  nodeExecPath?: string
   /** Optional post-check: composes the tree and reports whether it still parses. */
   verify?: () => Promise<{ ok: boolean; detail: string }>
 }): Promise<TransactionResult> {
@@ -99,7 +101,7 @@ export async function installBundle(options: {
   const lines: string[] = []
 
   const fd = openSync(outputPath, 'w')
-  const child = spawn(process.execPath, [options.pnpmPath, 'add', options.spec, '--save-exact'], {
+  const child = spawn(options.nodeExecPath ?? process.execPath, [options.pnpmPath, 'add', options.spec, '--save-exact'], {
     cwd: profileDir,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     stdio: ['ignore', fd, fd],

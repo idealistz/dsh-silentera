@@ -64,3 +64,8 @@ plugins/**/node_modules/
 .launch-smoke.cmd
 out/
 .launch-err.txt
+.boot-trace.txt
+.t-data/
+.t-host.log
+.h.log
+.wmi-out.txt

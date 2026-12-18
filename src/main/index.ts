@@ -214,7 +214,7 @@ function startHost(profile: string): HostState {
   // Ship the shell's own plugin before the host composes the tree.
   ensureShellPlugin({ profileDir: profileDirectory(dataRoot, profile), sourceDir: join(app.getAppPath(), 'plugins', 'dsh-silentera-shell') })
   const previous = supervisor
-  supervisor = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPaths: patchPaths(), extraArgs: lanExtraArgs })
+  supervisor = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPaths: patchPaths(), extraArgs: lanExtraArgs, nodeExecPath: resolveNode() })
   supervisor.onState((state) => {
     if (mainWindow === null || mainWindow.isDestroyed()) return
     mainWindow.webContents.send(IPC.stateEvent, state)
@@ -299,13 +299,13 @@ function profilesSnapshot(): ProfilesSnapshot {
  * conditions intact; a YAML round-trip would not.
  */
 async function rebuildCapabilityPatch(): Promise<void> {
-  const raw = await dumpConfig({ binPath, dataRoot, profile: currentProfile, template: TEMPLATE, patchPaths: [] })
+  const raw = await dumpConfig({ binPath, dataRoot, profile: currentProfile, template: TEMPLATE, patchPaths: [], nodeExecPath: resolveNode() })
   writeFileSync(capabilityPatchPath(dataRoot), renderCapabilityPatch(raw.text, readState(dataRoot)), 'utf8')
 }
 
 async function capabilitySnapshot(): Promise<CapabilitySnapshot> {
   try {
-    const dumped = await dumpConfig({ binPath, dataRoot, profile: currentProfile, template: TEMPLATE, patchPaths: patchPaths() })
+    const dumped = await dumpConfig({ binPath, dataRoot, profile: currentProfile, template: TEMPLATE, patchPaths: patchPaths(), nodeExecPath: resolveNode() })
     const state = readState(dataRoot)
     const membership = presetMembership(binPath)
     const host = parseEntries(dumped.text).map((entry) => ({
@@ -505,8 +505,9 @@ function registerIpc(): void {
       profile: currentProfile,
       spec: spec.trim(),
       pnpmPath,
+      nodeExecPath: resolveNode(),
       verify: async () => {
-        const dumped = await dumpConfig({ binPath, dataRoot, profile: currentProfile, template: TEMPLATE, patchPaths: patchPaths() })
+        const dumped = await dumpConfig({ binPath, dataRoot, profile: currentProfile, template: TEMPLATE, patchPaths: patchPaths(), nodeExecPath: resolveNode() })
         const entries = parseEntries(dumped.text).length
         return { ok: entries > 0, detail: 'entries=' + entries + ' in ' + dumped.ms + ' ms' }
       },

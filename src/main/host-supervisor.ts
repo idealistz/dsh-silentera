@@ -69,12 +69,16 @@ export class HostSupervisor {
 
     this.logPath = join(this.options.dataRoot, 'logs', 'host.log')
     mkdirSync(join(this.options.dataRoot, 'logs'), { recursive: true })
+    // The kernel's spill store calls os.tmpdir(); under some launch tokens the
+    // inherited TEMP is read-only (EPERM mkdtemp). Give the host its own temp.
+    const hostTemp = join(this.options.dataRoot, 'tmp')
+    mkdirSync(hostTemp, { recursive: true })
     const fd = openSync(this.logPath, 'a')
     this.readOffset = statSync(this.logPath).size
 
     log('host', 'spawn ' + JSON.stringify({ profile: this.options.profile, bin: this.options.binPath, args }))
     const child = spawn(this.options.nodeExecPath ?? process.execPath, [this.options.binPath, ...args], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOME: this.options.dataRoot },
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOME: this.options.dataRoot, TMP: hostTemp, TEMP: hostTemp },
       // File-backed stdio: no pipes, no backpressure, transcript kept on disk.
       stdio: ['ignore', fd, fd],
     })
