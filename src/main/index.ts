@@ -65,6 +65,7 @@ pty.onEvent((event) => {
   mainWindow.webContents.send(IPC.ptyData, event)
 })
 let mainWindow: BrowserWindow | null = null
+let controlsWindow: BrowserWindow | null = null
 let quitting = false
 let confirmedQuit = false
 
@@ -119,14 +120,28 @@ app.whenReady().then(async () => {
     mainWindow?.show()
     createTray({
       show: () => { if (mainWindow !== null) { mainWindow.show(); mainWindow.focus() } },
+      openControls: (page) => { openControls(page) },
       restartHost: () => { startHost(currentProfile) },
       quit: () => { app.quit() },
     })
   })
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.control && !input.shift && !input.alt && input.key === ',') {
+      event.preventDefault()
+      openControls('general')
+    }
+  })
   registerIpc()
   watchTheme((theme) => {
-    if (mainWindow === null || mainWindow.isDestroyed()) return
-    mainWindow.webContents.send(IPC.themeEvent, theme)
+    for (const window of [mainWindow, controlsWindow]) {
+      if (window === null || window.isDestroyed()) continue
+      const chrome = windowChrome(theme)
+      window.setBackgroundColor(chrome.backgroundColor)
+      if (process.platform === 'win32') {
+        try { window.setTitleBarOverlay({ height: 40, color: chrome.captionColor, symbolColor: chrome.symbolColor }) } catch {}
+      }
+      window.webContents.send(IPC.themeEvent, theme)
+    }
   })
   startHost(currentProfile)
 }).catch((error: unknown) => {
@@ -291,11 +306,41 @@ async function loadHostUi(window: BrowserWindow, url: string): Promise<void> {
   }
 }
 
-/** MUST-5: only this renderer may drive IPC. */
+/** MUST-5: only our own renderers (main window, controls window) may drive IPC. */
 function assertTrusted(event: Electron.IpcMainInvokeEvent): void {
-  if (mainWindow === null || event.sender !== mainWindow.webContents) {
-    throw new Error('untrusted ipc sender')
+  const allowed = (mainWindow !== null && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents)
+    || (controlsWindow !== null && !controlsWindow.isDestroyed() && event.sender === controlsWindow.webContents)
+  if (!allowed) throw new Error('untrusted ipc sender')
+}
+
+/** Native shell control window: the shipped desktop's controls window pattern. */
+function openControls(page: 'general' | 'terminal' | 'profiles' = 'general'): void {
+  const file = join(__dirname, '..', 'renderer', 'controls.html')
+  if (controlsWindow !== null && !controlsWindow.isDestroyed()) {
+    controlsWindow.show()
+    controlsWindow.focus()
+    void controlsWindow.loadFile(file, { query: { page } })
+    return
   }
+  const theme = currentTheme()
+  const chrome = windowChrome(theme)
+  const window = new BrowserWindow({
+    width: 940,
+    height: 700,
+    minWidth: 720,
+    minHeight: 480,
+    show: false,
+    title: 'DSH SilentEra',
+    backgroundColor: chrome.backgroundColor,
+    ...(process.platform === 'win32'
+      ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { height: 40, color: chrome.captionColor, symbolColor: chrome.symbolColor } }
+      : {}),
+    webPreferences: { preload: join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+  })
+  controlsWindow = window
+  window.once('ready-to-show', () => { window.show() })
+  window.on('closed', () => { if (controlsWindow === window) controlsWindow = null })
+  void window.loadFile(file, { query: { page } })
 }
 
 function profilesSnapshot(): ProfilesSnapshot {

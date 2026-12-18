@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8" />
+<title>DSH SilentEra 控制台</title>
+<link rel="stylesheet" href="vendor/official-tokens.css" />
+<link rel="stylesheet" href="vendor/official-base.css" />
+<link rel="stylesheet" href="vendor/official-brand.css" />
+<link rel="stylesheet" href="vendor/xterm.css" />
+<style>
+  html,body{height:100%;margin:0}
+  body{display:grid;grid-template-columns:180px 1fr;height:100vh;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:13px/1.6 var(--dsw-font-family)}
+  .side{display:flex;flex-direction:column;gap:2px;padding:52px 8px 12px;background:var(--dsw-alias-bg-layer-2);border-right:1px solid var(--dsw-alias-border-l2);-webkit-app-region:drag}
+  .side button{-webkit-app-region:no-drag}
+  .brand{display:flex;align-items:center;gap:6px;padding:0 6px 10px;font-family:var(--dsw-font-family-brand);font-weight:600;font-size:12px;-webkit-app-region:drag}
+  .brand img{width:16px;height:16px}
+  .drag{position:fixed;left:0;right:0;top:0;height:40px;-webkit-app-region:drag;z-index:5}
+  nav button{border:0;background:transparent;color:var(--dsw-alias-label-secondary);text-align:left;padding:6px 10px;border-radius:6px;cursor:pointer;font:13px var(--dsw-font-family);width:100%}
+  nav button:hover{background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary)}
+  nav button.active{background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2)}
+  main{overflow:auto;padding:52px 22px 24px}
+  .pane{max-width:780px}
+  h1{font-size:15px;margin:0 0 4px;font-weight:600}
+  h2{font-size:12px;letter-spacing:.3px;color:var(--dsw-alias-label-secondary);margin:18px 0 6px;font-weight:600}
+  .row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+  .row .grow{flex:1;min-width:140px}
+  input{height:28px;padding:0 8px;border-radius:6px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);font:12px var(--dsw-font-family)}
+  button.b{height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);cursor:pointer;font:12px var(--dsw-font-family)}
+  button.b:hover{border-color:var(--dsw-alias-brand-primary)}
+  .card{border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);padding:10px 12px}
+  ul.list{margin:4px 0;padding:0;list-style:none;font-size:12px;color:var(--dsw-alias-label-secondary)}
+  ul.list li{display:flex;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid var(--dsw-alias-border-l1)}
+  input[type=checkbox]{height:auto}
+  pre{background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:6px;padding:8px;font:12px var(--dsh-font-family-code-default);white-space:pre-wrap;margin:6px 0;max-height:160px;overflow:auto}
+  #term{height:300px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:6px;background:var(--dsw-alias-bg-base)}
+  .hint{font-size:12px;color:var(--dsw-alias-label-secondary)}
+  .hidden{display:none}
+</style></head>
+<body>
+<div class="drag"></div>
+<aside class="side">
+  <div class="brand"><img id="logo" src="vendor/logo.svg" alt="" /> DSH SilentEra</div>
+  <nav id="nav">
+    <button data-page="general" class="active">概览</button>
+    <button data-page="profiles">Profile</button>
+    <button data-page="terminal">终端</button>
+    <button data-page="update">更新</button>
+    <button data-page="network">网络与启动</button>
+  </nav>
+</aside>
+<main><div class="pane">
+  <section id="page-general"><h1>概览</h1><div class="hint" id="ov-status">读取中…</div><div class="card" id="ov-card" style="margin-top:10px"></div></section>
+  <section id="page-profiles" class="hidden"><h1>Profile</h1><ul class="list" id="profiles-list"></ul><div class="row"><input id="new-profile" class="grow" placeholder="新 profile 名（小写字母/数字/-_）" /><button class="b" id="create-profile">新建</button></div></section>
+  <section id="page-terminal" class="hidden"><h1>终端</h1><div class="row"><button class="b" id="pty-start">启动</button><button class="b" id="pty-stop">停止</button><button class="b" id="pty-clear">清屏</button></div><div id="term"></div><div class="row"><input id="pty-input" class="grow" placeholder="输入命令后回车（真 PTY）" /><button class="b" id="pty-send">发送</button></div></section>
+  <section id="page-update" class="hidden"><h1>更新</h1><div class="row"><button class="b" id="check-update">检查更新</button><button class="b hidden" id="download-update">下载并打开安装包</button></div><pre id="update-out"></pre></section>
+  <section id="page-network" class="hidden"><h1>网络与启动</h1><div class="row"><button class="b" id="lan-toggle">局域网访问</button><button class="b" id="autostart-toggle">开机自启</button></div><pre id="lan-urls"></pre></section>
+</div></main>
+<script src="vendor/xterm.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id)
+  const currentPage = new URLSearchParams(location.search).get('page') || 'general'
+  const deck = window.deck
+  function show(page) {
+    for (const sec of ['general','profiles','terminal','update','network']) {
+      $('page-' + sec).classList.toggle('hidden', sec !== page)
+    }
+    for (const b of document.querySelectorAll('nav button')) b.classList.toggle('active', b.dataset.page === page)
+  }
+  for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => show(b.dataset.page))
+  show(['general','profiles','terminal','update','network'].includes(currentPage) ? currentPage : 'general')
+
+  const applyTheme = (theme) => {
+    document.body.toggleAttribute('data-ds-dark-theme', theme === 'dark')
+    const logo = $('logo'); if (logo) logo.src = theme === 'dark' ? 'vendor/logo-dark.svg' : 'vendor/logo.svg'
+    if (term) term.options.theme = theme === 'dark' ? { background: '#0b0d0f', foreground: '#f9fafb' } : { background: '#ffffff', foreground: '#111214' }
+  }
+  deck?.theme?.().then((t) => t && applyTheme(t)).catch(() => {})
+  deck?.onTheme?.((t) => applyTheme(t))
+
+  // overview
+  async function fillOverview() {
+    const state = await deck.getState()
+    const prefs = await deck.systemPrefs()
+    $('ov-status').textContent = state.status === 'ready' ? '内核已就绪' : state.status + (state.error ? ('：' + state.error) : '')
+    $('ov-card').innerHTML = '<div>数据目录：' + prefs.dataRoot + '</div><div>宿主 URL：' + (state.url ? state.url.replace(/token=.*/, 'token=***') : '—') + '</div>'
+  }
+  deck?.getState && fillOverview().catch(() => {})
+  deck?.onState?.(() => { fillOverview().catch(() => {}) })
+
+  // profiles
+  async function refreshProfiles() {
+    if (!deck?.profiles) return
+    const snap = await deck.profiles()
+    const ul = $('profiles-list'); ul.innerHTML = ''
+    for (const p of snap.profiles) {
+      const li = document.createElement('li')
+      li.textContent = p.name + (p.current ? '（当前）' : '') + (p.initialized ? '' : ' · 未初始化')
+      if (!p.current) {
+        const sw = document.createElement('button'); sw.className = 'b'; sw.textContent = '切换';
+        sw.addEventListener('click', async () => { await deck.selectProfile(p.name); refreshProfiles() }); li.append(sw)
+        const del = document.createElement('button'); del.className = 'b'; del.textContent = '删除';
+        del.addEventListener('click', async () => { try { await deck.deleteProfile(p.name); refreshProfiles() } catch (e) { alert(e.message) } }); li.append(del)
+      }
+      ul.append(li)
+    }
+  }
+  $('create-profile')?.addEventListener('click', async () => { const name = $('new-profile').value.trim(); if (name) { await deck.createProfile(name); $('new-profile').value = ''; refreshProfiles() } })
+  refreshProfiles().catch(() => {})
+
+  // terminal
+  const term = (typeof window.Terminal === 'function') ? new window.Terminal({ convertEol: true, fontSize: 12, fontFamily: 'ui-monospace, Consolas, monospace', scrollback: 5000 }) : null
+  if (term) { term.open($('term')); term.onData((d) => deck.ptyWrite(d)) }
+  deck?.onPtyEvent?.((ev) => { if (ev.type === 'data' && term) term.write(ev.data || '') })
+  $('pty-start').addEventListener('click', async () => { const r = await deck.ptyStart(); }, )
+  $('pty-stop').addEventListener('click', async () => { await deck.ptyStop() })
+  $('pty-clear').addEventListener('click', () => { if (term) term.clear() })
+  const sendPty = async () => { const f = $('pty-input'); if (!f.value.trim()) return; await deck.ptyWrite(f.value + '\r'); f.value = '' }
+  $('pty-send').addEventListener('click', sendPty)
+  $('pty-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendPty() })
+
+  // update
+  let pendingUpdate = null
+  $('check-update').addEventListener('click', async () => {
+    const st = await deck.checkUpdate()
+    $('update-out').textContent = st.message + (st.latest ? ('（最新 ' + st.latest + '）') : '')
+    pendingUpdate = st.hasUpdate && st.url ? st : null
+    $('download-update').classList.toggle('hidden', !pendingUpdate)
+  })
+  $('download-update').addEventListener('click', async () => {
+    if (!pendingUpdate) return
+    const r = await deck.downloadUpdate(pendingUpdate.url, pendingUpdate.sha256)
+    $('update-out').textContent = r.message + (r.path ? ('：' + r.path) : '')
+  })
+
+  // network + autostart
+  const renderNetwork = (lan, sys) => {
+    $('lan-toggle').textContent = '局域网访问：' + (lan.enabled ? '已开启' : '已关闭')
+    $('lan-urls').textContent = lan.enabled ? (lan.urls.join('\n') || '宿主启动后显示地址') : '关闭状态仅本机可访问'
+    $('autostart-toggle').textContent = '开机自启：' + (sys.autostart ? '已开启' : '已关闭')
+  }
+  let lanState = { enabled: false, urls: [] }, sysState = { autostart: false }
+  deck?.lanStatus?.().then((l) => { lanState = l; renderNetwork(lanState, sysState) }).catch(() => {})
+  deck?.systemPrefs?.().then((s) => { sysState = s; renderNetwork(lanState, sysState) }).catch(() => {})
+  $('lan-toggle').addEventListener('click', async () => { lanState = await deck.setLan(!lanState.enabled); renderNetwork(lanState, sysState) })
+  $('autostart-toggle').addEventListener('click', async () => { sysState = await deck.setAutostart(!sysState.autostart); renderNetwork(lanState, sysState) })
+</script></body></html>
