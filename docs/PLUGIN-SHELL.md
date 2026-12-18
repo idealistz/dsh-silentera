@@ -42,3 +42,16 @@ dsh 内核（profile）
 2. `apply` 内任何一处抛错会拖垮同插件的其它能力 → 分块 try/catch；
 3. 浏览器名册按**启动图（__DSH_BOOT__）**编队，真实取件地址是 `plugins/??<ids…>&rev=<hash>`，不是 `/plugins/<id>/client.js`；
 4. Profile 是否存在**以 `package.json` 为准**，空目录会被内核判定为不存在。
+## 六、端到端验证（官方 UI，已在真实运行中确认）
+
+| 项 | 证据 |
+|---|---|
+| 应用由任务拉起并加载官方 UI | `logs/shell.log`: `host ui loaded`；`host.log`: `dsh web: http://127.0.0.1:…` |
+| 官方设置页出现「SilentEra」区块 | 截图 `docs/screenshots/official-ui-silentera-settings.png` |
+| 区块内容来自壳插件路由 | 页面显示 `DSH SilentEra · 数据根 … · 运行 129s`（`/api/silentera/status` 返回体） |
+| 官方插件页正常 | 截图 `docs/screenshots/official-ui-plugins.png` |
+
+### 启动依赖的两个环境事实（已修复）
+
+1. 内核 `node-addon-require-builtin` 只接受特定 Electron 指纹（43/44/44.7/44.11.5/45.0.0-alpha.6），本机 Electron 45.7.0 会被拒 → 宿主改由系统 Node 运行；
+2. 本机任务上下文启动 Electron GUI 必须带 `--no-sandbox`，并给宿主独立 `TMP/TEMP`（`.data/tmp`）以避开 `spill-local` 的 `mkdtemp EPERM`。
