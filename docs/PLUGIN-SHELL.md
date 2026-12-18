@@ -55,3 +55,23 @@ dsh 内核（profile）
 
 1. 内核 `node-addon-require-builtin` 只接受特定 Electron 指纹（43/44/44.7/44.11.5/45.0.0-alpha.6），本机 Electron 45.7.0 会被拒 → 宿主改由系统 Node 运行；
 2. 本机任务上下文启动 Electron GUI 必须带 `--no-sandbox`，并给宿主独立 `TMP/TEMP`（`.data/tmp`）以避开 `spill-local` 的 `mkdtemp EPERM`。
+## 七、写入与终端接口（本轮完成）
+
+| 路由 | 方法 | 鉴权 | 功能 |
+|---|---|---|---|
+| `/api/silentera/status` | GET | anonymous | 宿主 PID、数据根、当前 profile、运行时长 |
+| `/api/silentera/profiles` | GET | anonymous | profile 列表与当前 profile |
+| `/api/silentera/backups` | GET | anonymous | 快照列表 |
+| `/api/silentera/layers` | GET | anonymous | 用户层补丁 |
+| `/api/silentera/update` | GET | anonymous | 检查更新源 |
+| `/api/silentera/backup` | POST | required | 创建快照 |
+| `/api/silentera/backup/restore` | POST | required | 恢复快照（自动先生成安全快照） |
+| `/api/silentera/profiles/create` | POST | required | 新建 profile |
+| `/api/silentera/profiles/clone` | POST | required | 克隆 profile（只复制作者文件） |
+| `/api/silentera/profiles/delete` | POST | required | 删除 profile（禁止删当前） |
+| `/api/silentera/install` | POST | required | 事务化安装（快照 → pnpm add → 声明 bundle → 失败回滚） |
+| `/api/silentera/exec` | POST | required | 一次性命令，输出落盘 |
+| `/api/silentera/pty` | WS upgrade | required | node-pty 交互终端（类似 xterm） |
+
+官方设置页「SilentEra」面板已接入上述能力（Profile 列表/新建、快照/恢复、安装插件、更新检查、命令执行）。
+实测：POST backup 200 并出现在列表；profiles create/clone/delete 全 200；install 失败时 `rolledBack:true` 且 profile 逐字节一致；exec 返回 `exit=0`；PTY WebSocket 输出 `PTY_VIA_PLUGIN`。

@@ -5,21 +5,82 @@ window.__ModuleLoader__.load({
     const exports = module.exports
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
     const react = require('react')
+    const h = react.createElement
 
-    /** 设置页“壳状态”区块：只读渲染 /api/silentera/status。 */
-    function ShellStatusPanel() {
-      const [text, setText] = react.useState('读取中…')
-      react.useEffect(() => {
-        let live = true
-        fetch('/api/silentera/status', { headers: { accept: 'application/json' }, credentials: 'same-origin' })
-          .then((response) => response.json())
-          .then((body) => {
-            if (live) setText(body.product + ' · 数据根 ' + body.dataRoot + ' · 运行 ' + body.uptimeSeconds + 's')
-          })
-          .catch((error) => { if (live) setText('读取失败：' + error.message) })
-        return () => { live = false }
+    const S = {
+      row: { display: 'flex', gap: 8, alignItems: 'center', margin: '6px 0', flexWrap: 'wrap' },
+      input: { flex: 1, minWidth: 160, height: 28, padding: '0 8px', borderRadius: 6, border: '1px solid var(--dsw-alias-border-l3)',
+        background: 'var(--dsw-alias-bg-layer-3)', color: 'var(--dsw-alias-label-primary)', fontSize: 12 },
+      button: { height: 28, padding: '0 10px', borderRadius: 6, border: '1px solid var(--dsw-alias-border-l3)',
+        background: 'var(--dsw-alias-bg-layer-3)', color: 'var(--dsw-alias-label-primary)', cursor: 'pointer', fontSize: 12 },
+      list: { margin: '4px 0', padding: 0, listStyle: 'none', fontSize: 12, color: 'var(--dsw-alias-label-secondary)' },
+      item: { display: 'flex', gap: 8, alignItems: 'center', padding: '3px 0' },
+      hint: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '4px 0 14px' },
+      h: { fontSize: 13, margin: '16px 0 4px', fontWeight: 600, color: 'var(--dsw-alias-label-primary)' },
+      pre: { margin: '6px 0', padding: 8, borderRadius: 6, background: 'var(--dsw-alias-bg-layer-2)', fontSize: 12, whiteSpace: 'pre-wrap', maxHeight: 140, overflow: 'auto' },
+    }
+
+    async function api(path, init) {
+      const response = await fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json', ...(init?.body ? { 'content-type': 'application/json' } : {}) }, ...init })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok || body.ok === false) throw new Error(body.error || ('HTTP ' + response.status))
+      return body
+    }
+
+    function SilentEraPanel() {
+      const [status, setStatus] = react.useState(null)
+      const [profiles, setProfiles] = react.useState([])
+      const [current, setCurrent] = react.useState('')
+      const [backups, setBackups] = react.useState([])
+      const [message, setMessage] = react.useState('')
+      const [profileName, setProfileName] = react.useState('')
+      const [spec, setSpec] = react.useState('')
+      const [command, setCommand] = react.useState('')
+      const [commandOut, setCommandOut] = react.useState('')
+
+      const refresh = react.useCallback(async () => {
+        try {
+          const [s, p, b] = await Promise.all([api('/api/silentera/status'), api('/api/silentera/profiles'), api('/api/silentera/backups')])
+          setStatus(s); setProfiles(p.profiles); setCurrent(p.current); setBackups(b.backups)
+        } catch (error) { setMessage('读取失败：' + error.message) }
       }, [])
-      return react.createElement('div', { style: { fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, text)
+
+      react.useEffect(() => { refresh() }, [refresh])
+
+      const run = async (fn) => { try { setMessage('…'); await fn(); await refresh() } catch (error) { setMessage(error.message) } }
+
+      return h('div', { style: { fontSize: 13 } },
+        h('div', { style: S.hint }, status ? (status.product + ' · 数据根 ' + status.dataRoot + ' · Profile ' + status.profile + ' · 运行 ' + status.uptimeSeconds + 's') : '读取中…'),
+        h('div', { style: S.h }, 'Profile'),
+        h('ul', { style: S.list }, profiles.map((p) => h('li', { key: p.name, style: S.item },
+          h('span', null, p.name + (p.name === current ? '（当前）' : '') + (p.initialized ? '' : ' · 未初始化')),
+          p.name === current ? null : h('button', { style: S.button, onClick: () => run(() => api('/api/silentera/profiles/delete', { method: 'POST', body: JSON.stringify({ name: p.name }) })) }, '删除'),
+        ))),
+        h('div', { style: S.row },
+          h('input', { style: S.input, placeholder: '新 profile 名（小写字母/数字/-_）', value: profileName, onChange: (e) => setProfileName(e.target.value) }),
+          h('button', { style: S.button, onClick: () => run(async () => { await api('/api/silentera/profiles/create', { method: 'POST', body: JSON.stringify({ name: profileName.trim() }) }); setProfileName('') }) }, '新建'),
+        ),
+        h('div', { style: S.h }, '快照'),
+        h('div', { style: S.row }, h('button', { style: S.button, onClick: () => run(() => api('/api/silentera/backup', { method: 'POST', body: '{}' })) }, '创建快照')),
+        h('ul', { style: S.list }, backups.slice(0, 6).map((b) => h('li', { key: b.name, style: S.item },
+          h('span', null, b.name),
+          h('button', { style: S.button, onClick: () => run(() => api('/api/silentera/backup/restore', { method: 'POST', body: JSON.stringify({ path: b.path }) })) }, '恢复'),
+        ))),
+        h('div', { style: S.h }, '安装插件（事务化，重启后生效）'),
+        h('div', { style: S.row },
+          h('input', { style: S.input, placeholder: '包名@版本', value: spec, onChange: (e) => setSpec(e.target.value) }),
+          h('button', { style: S.button, onClick: () => run(async () => { const r = await api('/api/silentera/install', { method: 'POST', body: JSON.stringify({ spec: spec.trim() }) }); setMessage(r.ok ? '安装成功：' + r.spec : '安装失败，已回滚') }) }, '安装'),
+        ),
+        h('div', { style: S.h }, '更新检查'),
+        h('div', { style: S.row }, h('button', { style: S.button, onClick: () => run(async () => { const r = await api('/api/silentera/update'); setMessage(r.message) }) }, '检查更新')),
+        h('div', { style: S.h }, '命令（一次性）'),
+        h('div', { style: S.row },
+          h('input', { style: S.input, placeholder: '例如 echo hi', value: command, onChange: (e) => setCommand(e.target.value) }),
+          h('button', { style: S.button, onClick: async () => { try { const r = await api('/api/silentera/exec', { method: 'POST', body: JSON.stringify({ command }) }); setCommandOut((r.out || '') + (r.err ? '\n[stderr] ' + r.err : '') + '\n[exit ' + r.code + ']') } catch (error) { setCommandOut('失败：' + error.message) } } }, '运行'),
+        ),
+        h('pre', { style: S.pre }, commandOut || '（输出会显示在这里）'),
+        h('div', { style: S.hint }, message),
+      )
     }
 
     exports.name = 'silentera-shell'
@@ -27,12 +88,9 @@ window.__ModuleLoader__.load({
     exports.apply = (ctx) => {
       try {
         ctx.slots.inject('settings.section', () => ctx.slots.register({
-          name: 'settings.section',
-          id: 'silentera-shell',
-          order: 90,
-          label: () => 'SilentEra',
-          locale: 'settings.silenteraShell',
-        }, ShellStatusPanel))
+          name: 'settings.section', id: 'silentera-shell', order: 90,
+          label: () => 'SilentEra', locale: 'settings.silenteraShell',
+        }, SilentEraPanel))
       } catch (error) {
         console.warn('[silentera-shell] settings.section 注册失败：', error?.message ?? error)
       }

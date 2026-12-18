@@ -69,3 +69,4 @@ out/
 .t-host.log
 .h.log
 .wmi-out.txt
+.pnpm-store/
