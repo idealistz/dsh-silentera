@@ -467,6 +467,14 @@ function registerIpc(): void {
     log('shell', 'autostart ' + String(enabled))
     return { autostart: app.getLoginItemSettings().openAtLogin, dataRoot }
   })
+  ipcMain.handle(IPC.onboarding, (event): { required: boolean } => {
+    assertTrusted(event)
+    return { required: readSettings(dataRoot).onboardingDone !== true }
+  })
+  ipcMain.handle(IPC.finishOnboarding, (event): void => {
+    assertTrusted(event)
+    patchSettings(dataRoot, { onboardingDone: true })
+  })
   ipcMain.handle(IPC.openDataDir, async (event): Promise<string> => {
     assertTrusted(event)
     await shell.openPath(dataRoot)

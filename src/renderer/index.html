@@ -22,8 +22,21 @@
   button{height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--dsw-alias-border-l3);
     background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);cursor:pointer;font:12px var(--dsw-font-family);display:none}
   button.show{display:inline-block}
+  .onboard{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.35);z-index:30;-webkit-app-region:no-drag}
+  .onboard.show{display:grid}
+  .onboard .card{width:min(520px,90vw);background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l3);border-radius:14px;padding:22px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+  .onboard h2{margin:0 0 8px;font-size:16px;font-family:var(--dsw-font-family-brand)}
+  .onboard p{margin:0 0 12px;color:var(--dsw-alias-label-secondary);font-size:13px}
+  .onboard .actions{display:flex;justify-content:flex-end;gap:8px}
 </style></head>
 <body>
+  <div class="onboard" id="onboard">
+    <div class="card">
+      <h2>欢迎使用 DSH SilentEra</h2>
+      <p>基于官方 @deepseek-ai/dsh 内核。首次启动会初始化 profile，随后自动加载官方界面；你可以在「设置 → SilentEra」里管理 profile、快照、插件与终端。</p>
+      <div class="actions"><button id="onboard-start">开始使用</button></div>
+    </div>
+  </div>
   <div class="inner">
     <img id="logo" src="vendor/logo.svg" alt="DSH SilentEra" />
     <div class="title">DSH SilentEra</div>
@@ -43,6 +56,13 @@
   }
 
   if (window.deck) {
+    Promise.resolve(window.deck.onboarding?.()).then((value) => {
+      if (value && value.required) document.getElementById('onboard').classList.add('show')
+    }).catch(() => {})
+    document.getElementById('onboard-start')?.addEventListener('click', async () => {
+      try { await window.deck.finishOnboarding?.() } catch {}
+      document.getElementById('onboard').classList.remove('show')
+    })
     Promise.resolve(window.deck.theme()).then((theme) => { if (theme) applyTheme(theme) }).catch(() => {})
     window.deck.onTheme((theme) => applyTheme(theme))
     window.deck.onState((state) => {

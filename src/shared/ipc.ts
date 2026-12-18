@@ -28,6 +28,8 @@ export const IPC = {
   systemPrefs: 'deck:system-prefs',
   setAutostart: 'deck:set-autostart',
   openDataDir: 'deck:open-data-dir',
+  onboarding: 'deck:onboarding',
+  finishOnboarding: 'deck:finish-onboarding',
   exportCapabilities: 'deck:export-capabilities',
   chooseDataDir: 'deck:choose-data-dir',
   theme: 'deck:theme',
@@ -146,6 +148,8 @@ export interface DeckBridge {
   systemPrefs(): Promise<{ autostart: boolean; dataRoot: string }>
   setAutostart(enabled: boolean): Promise<{ autostart: boolean; dataRoot: string }>
   openDataDir(): Promise<string>
+  onboarding(): Promise<{ required: boolean }>
+  finishOnboarding(): Promise<void>
   exportCapabilities(): Promise<{ json: string; markdown: string }>
   chooseDataDir(): Promise<string | null>
   theme(): Promise<'dark' | 'light'>

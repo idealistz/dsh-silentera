@@ -18,19 +18,22 @@ export interface Settings {
   window: WindowState | null
   /** LAN access is opt-in; it widens the transport beyond loopback. */
   lan: LanSettings | null
+  /** First-run onboarding completed (parity with the shipped desktop's onboarding). */
+  onboardingDone?: boolean
 }
 
 const FILE = 'settings.json'
 
 export function readSettings(dataRoot: string): Settings {
   const path = join(dataRoot, FILE)
-  if (!existsSync(path)) return { profile: null, window: null, lan: null }
+  if (!existsSync(path)) return { profile: null, window: null, lan: null, onboardingDone: false }
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<Settings>
     const profile = typeof raw.profile === 'string' && raw.profile.length > 0 ? raw.profile : null
     const window = raw.window !== null && typeof raw.window === 'object' ? raw.window : null
     const lan = raw.lan !== null && typeof raw.lan === 'object' ? raw.lan : null
-    return { profile, window, lan }
+    const onboardingDone = raw.onboardingDone === true
+    return { profile, window, lan, onboardingDone }
   } catch {
     return { profile: null, window: null, lan: null }
   }

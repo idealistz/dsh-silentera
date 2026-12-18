@@ -86,6 +86,7 @@ window.__ModuleLoader__.load({
             h('button', { style: S.button, onClick: async () => { const next = !(lan && lan.enabled); const v = await bridge.setLan(next); setLan(v) } }, '局域网访问：' + (lan ? (lan.enabled ? '开启' : '关闭') : '读取中')),
             h('button', { style: S.button, onClick: async () => { const v = await bridge.setAutostart(!(sys && sys.autostart)); setSys(v) } }, '开机自启：' + (sys ? (sys.autostart ? '已开启' : '已关闭') : '读取中')),
             h('button', { style: S.button, onClick: async () => { await bridge.openDataDir() } }, '打开数据目录'),
+            bridge.chooseDataDir ? h('button', { style: S.button, onClick: async () => { try { const p = await bridge.chooseDataDir(); if (p) setMessage('已切换数据目录并重启：' + p) } catch (e) { setMessage(e.message) } } }, '选择数据目录（重启）') : null,
           ),
           lan && lan.enabled && lan.urls.length > 0 ? h('pre', { style: S.pre }, '手机/另一台电脑打开：\n' + lan.urls.join('\n')) : null,
         ) : null,
