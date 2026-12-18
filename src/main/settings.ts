@@ -20,22 +20,25 @@ export interface Settings {
   lan: LanSettings | null
   /** First-run onboarding completed (parity with the shipped desktop's onboarding). */
   onboardingDone?: boolean
+  /** Native controls window geometry (its own memory, separate from the main window). */
+  controlsWindow?: WindowState | null
 }
 
 const FILE = 'settings.json'
 
 export function readSettings(dataRoot: string): Settings {
   const path = join(dataRoot, FILE)
-  if (!existsSync(path)) return { profile: null, window: null, lan: null, onboardingDone: false }
+  if (!existsSync(path)) return { profile: null, window: null, lan: null, onboardingDone: false, controlsWindow: null }
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<Settings>
     const profile = typeof raw.profile === 'string' && raw.profile.length > 0 ? raw.profile : null
     const window = raw.window !== null && typeof raw.window === 'object' ? raw.window : null
     const lan = raw.lan !== null && typeof raw.lan === 'object' ? raw.lan : null
     const onboardingDone = raw.onboardingDone === true
-    return { profile, window, lan, onboardingDone }
+    const controlsWindow = raw.controlsWindow !== null && typeof raw.controlsWindow === 'object' ? raw.controlsWindow : null
+    return { profile, window, lan, onboardingDone, controlsWindow }
   } catch {
-    return { profile: null, window: null, lan: null }
+    return { profile: null, window: null, lan: null, onboardingDone: false, controlsWindow: null }
   }
 }
 

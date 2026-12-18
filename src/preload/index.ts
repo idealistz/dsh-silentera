@@ -40,6 +40,7 @@ const bridge: DeckBridge = {
     return () => { ipcRenderer.removeListener(IPC.themeEvent, handler) }
   },
   downloadUpdate: (url: string, sha256?: string) => ipcRenderer.invoke(IPC.downloadUpdate, url, sha256) as Promise<{ ok: boolean; path: string | null; message: string }>,
+  installUpdate: (path: string) => ipcRenderer.invoke(IPC.installUpdate, path) as Promise<{ launched: boolean; message: string }>,
   runCommand: (command: string) => ipcRenderer.invoke(IPC.runCommand, command) as Promise<CommandResult>,
   ptyStart: () => ipcRenderer.invoke(IPC.ptyStart) as Promise<{ ok: boolean; message: string }>,
   ptyWrite: (data: string) => ipcRenderer.invoke(IPC.ptyWrite, data) as Promise<void>,

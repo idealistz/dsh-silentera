@@ -40,6 +40,7 @@ window.__ModuleLoader__.load({
       const [lan, setLan] = react.useState(null)
       const [sys, setSys] = react.useState(null)
       const [update, setUpdate] = react.useState(null)
+      const [downloaded, setDownloaded] = react.useState(null)
       const [pty, setPty] = react.useState('')
       const [ptyInput, setPtyInput] = react.useState('')
 
@@ -107,7 +108,8 @@ window.__ModuleLoader__.load({
         h('div', { style: S.h }, '更新检查'),
         h('div', { style: S.row },
           h('button', { style: S.button, onClick: async () => { try { if (bridge?.checkUpdate) { const v = await bridge.checkUpdate(); setUpdate(v); setMessage(v.message) } else { const v = await api('/api/silentera/update'); setMessage(v.message) } } catch (error) { setMessage(error.message) } } }, '检查更新'),
-          update && update.hasUpdate && bridge?.downloadUpdate ? h('button', { style: S.button, onClick: async () => { const r = await bridge.downloadUpdate(update.url, update.sha256); setMessage(r.message) } }, '下载并打开安装包') : null,
+          update && update.hasUpdate && bridge?.downloadUpdate ? h('button', { style: S.button, onClick: async () => { const r = await bridge.downloadUpdate(update.url, update.sha256); setMessage(r.message); if (r.ok && r.path) setDownloaded(r.path) } }, '下载更新') : null,
+          downloaded && bridge?.installUpdate ? h('button', { style: S.button, onClick: async () => { const r = await bridge.installUpdate(downloaded); setMessage(r.message) } }, '安装并重启') : null,
         ),
 
         h('div', { style: S.h }, '终端（PTY，交互）'),

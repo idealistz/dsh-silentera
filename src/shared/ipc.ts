@@ -35,6 +35,7 @@ export const IPC = {
   theme: 'deck:theme',
   themeEvent: 'deck:theme-changed',
   downloadUpdate: 'deck:download-update',
+  installUpdate: 'deck:install-update',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -155,6 +156,7 @@ export interface DeckBridge {
   theme(): Promise<'dark' | 'light'>
   onTheme(listener: (theme: 'dark' | 'light') => void): () => void
   downloadUpdate(url: string, sha256?: string): Promise<{ ok: boolean; path: string | null; message: string }>
+  installUpdate(path: string): Promise<{ launched: boolean; message: string }>
   runCommand(command: string): Promise<CommandResult>
   ptyStart(): Promise<{ ok: boolean; message: string }>
   ptyWrite(data: string): Promise<void>

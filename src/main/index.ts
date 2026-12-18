@@ -19,6 +19,7 @@ import { PtySupervisor } from './pty-supervisor'
 import { runCommand } from './shell-runner'
 import { currentTheme, watchTheme, windowChrome } from './theme'
 import { downloadUpdate } from './updater-download'
+import { installUpdate } from './updater-install'
 import { checkForUpdate } from './updates'
 import { describePlugins } from './plugins'
 import { installApplicationMenu } from './menu'
@@ -68,6 +69,7 @@ let mainWindow: BrowserWindow | null = null
 let controlsWindow: BrowserWindow | null = null
 let quitting = false
 let confirmedQuit = false
+let installingUpdate = false
 
 log('shell', `data root ${dataRoot}`)
 log('shell', `host bin ${binPath}`)
@@ -114,7 +116,7 @@ function profileFromArgv(argv: string[]): string | null {
 
 app.whenReady().then(async () => {
   await refreshLanArgs()
-  installApplicationMenu()
+  installApplicationMenu(() => { openControls('general') })
   mainWindow = createWindow()
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show()
@@ -275,7 +277,9 @@ function createWindow(): BrowserWindow {
     // the OS window controls while letting our own header own the strip below them.
     ...(process.platform === 'win32'
       ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { height: 40, color: chrome.captionColor, symbolColor: chrome.symbolColor } }
-      : {}),
+      : process.platform === 'darwin'
+        ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 18 }, acceptFirstMouse: true }
+        : {}),
     webPreferences: {
       preload: join(__dirname, '..', 'preload', 'index.js'),
       contextIsolation: true,
@@ -334,10 +338,16 @@ function openControls(page: 'general' | 'terminal' | 'profiles' = 'general'): vo
     backgroundColor: chrome.backgroundColor,
     ...(process.platform === 'win32'
       ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { height: 40, color: chrome.captionColor, symbolColor: chrome.symbolColor } }
-      : {}),
+      : process.platform === 'darwin'
+        ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 18 }, acceptFirstMouse: true }
+        : {}),
     webPreferences: { preload: join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   })
   controlsWindow = window
+  const saved = readSettings(dataRoot).controlsWindow
+  if (saved?.bounds != null) window.setBounds(saved.bounds)
+  if (saved?.maximized === true) window.maximize()
+  attachStatePersistence(window, (state) => { patchSettings(dataRoot, { controlsWindow: state }) })
   window.once('ready-to-show', () => { window.show() })
   window.on('closed', () => { if (controlsWindow === window) controlsWindow = null })
   void window.loadFile(file, { query: { page } })
@@ -498,7 +508,17 @@ function registerIpc(): void {
     assertTrusted(event)
     if (typeof url !== 'string' || !/^https?:\/\//u.test(url)) throw new Error('invalid update url')
     const result = await downloadUpdate({ dataRoot, url, ...(typeof sha256 === 'string' ? { sha256 } : {}) })
-    if (result.ok && result.path !== null) await shell.openPath(result.path)
+    return result
+  })
+  ipcMain.handle(IPC.installUpdate, (event, path: unknown) => {
+    assertTrusted(event)
+    if (typeof path !== 'string' || path.length === 0) throw new Error('invalid installer path')
+    const result = installUpdate(dataRoot, path)
+    if (result.launched) {
+      installingUpdate = true
+      confirmedQuit = true
+      setTimeout(() => { app.quit() }, 600)
+    }
     return result
   })
   ipcMain.handle(IPC.systemPrefs, (event) => {

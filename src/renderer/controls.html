@@ -50,7 +50,7 @@
   <section id="page-general"><h1>概览</h1><div class="hint" id="ov-status">读取中…</div><div class="card" id="ov-card" style="margin-top:10px"></div></section>
   <section id="page-profiles" class="hidden"><h1>Profile</h1><ul class="list" id="profiles-list"></ul><div class="row"><input id="new-profile" class="grow" placeholder="新 profile 名（小写字母/数字/-_）" /><button class="b" id="create-profile">新建</button></div></section>
   <section id="page-terminal" class="hidden"><h1>终端</h1><div class="row"><button class="b" id="pty-start">启动</button><button class="b" id="pty-stop">停止</button><button class="b" id="pty-clear">清屏</button></div><div id="term"></div><div class="row"><input id="pty-input" class="grow" placeholder="输入命令后回车（真 PTY）" /><button class="b" id="pty-send">发送</button></div></section>
-  <section id="page-update" class="hidden"><h1>更新</h1><div class="row"><button class="b" id="check-update">检查更新</button><button class="b hidden" id="download-update">下载并打开安装包</button></div><pre id="update-out"></pre></section>
+  <section id="page-update" class="hidden"><h1>更新</h1><div class="row"><button class="b" id="check-update">检查更新</button><button class="b hidden" id="download-update">下载更新</button><button class="b hidden" id="install-update">安装并重启</button></div><pre id="update-out"></pre></section>
   <section id="page-network" class="hidden"><h1>网络与启动</h1><div class="row"><button class="b" id="lan-toggle">局域网访问</button><button class="b" id="autostart-toggle">开机自启</button></div><pre id="lan-urls"></pre></section>
 </div></main>
 <script src="vendor/xterm.js"></script>
@@ -124,10 +124,17 @@
     pendingUpdate = st.hasUpdate && st.url ? st : null
     $('download-update').classList.toggle('hidden', !pendingUpdate)
   })
+  let downloadedPath = null
   $('download-update').addEventListener('click', async () => {
     if (!pendingUpdate) return
     const r = await deck.downloadUpdate(pendingUpdate.url, pendingUpdate.sha256)
     $('update-out').textContent = r.message + (r.path ? ('：' + r.path) : '')
+    if (r.ok && r.path) { downloadedPath = r.path; $('install-update').classList.remove('hidden') }
+  })
+  $('install-update').addEventListener('click', async () => {
+    if (!downloadedPath) return
+    const r = await deck.installUpdate(downloadedPath)
+    $('update-out').textContent = r.message
   })
 
   // network + autostart
