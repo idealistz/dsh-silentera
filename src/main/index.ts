@@ -24,7 +24,10 @@ import { checkForUpdate } from './updates'
 import { describePlugins } from './plugins'
 import { installApplicationMenu } from './menu'
 import { patchSettings, readSettings, writeSettings } from './settings'
-import { createTray, destroyTray } from './tray'
+import { createTray, destroyTray, refreshTray } from './tray'
+import { writeDiagnostics } from './diagnostics'
+import { probeSystemProxy, proxyEnv } from './system-proxy'
+import { attachRendererRecovery } from './renderer-recovery'
 import { attachStatePersistence } from './window-state'
 import { IPC } from '../shared/ipc'
 import type { CapabilitySnapshot, HostState, InstallResult, LanStatus, ProfilesSnapshot } from '../shared/ipc'
@@ -36,10 +39,14 @@ const TEMPLATE = (process.env['SILENTERA_TEMPLATE'] ?? 'web').trim() || null
 // plain page, so software compositing is the safe default.
 app.disableHardwareAcceleration()
 
+// Safe mode (--safe-mode): isolated Electron data + no user/capability patches.
+const safeMode = process.argv.includes('--safe-mode')
+const proxyProbe = probeSystemProxy()
+
 // Keep Chromium's own state inside OUR data root. The default AppData path is
 // shared with any other Electron build of this app and produces
 // "Lock file can not be created: 拒绝访问" when a leftover instance owns it.
-const electronData = resolveElectronDataDir()
+const electronData = safeMode ? join(tmpdir(), 'dsh-silentera-safe') : resolveElectronDataDir()
 app.setPath('userData', electronData)
 
 if (!app.requestSingleInstanceLock()) {
@@ -70,6 +77,8 @@ let controlsWindow: BrowserWindow | null = null
 let quitting = false
 let confirmedQuit = false
 let installingUpdate = false
+let trayUpdateLabel: string | null = null
+log('shell', `system proxy ${proxyProbe.configuration} safeMode=${safeMode}`)
 
 log('shell', `data root ${dataRoot}`)
 log('shell', `host bin ${binPath}`)
@@ -114,6 +123,32 @@ function profileFromArgv(argv: string[]): string | null {
   return null
 }
 
+/** Ported from the shipped desktop's diagnostics export: one JSON file in the data root. */
+function exportDiagnostics(): void {
+  const state = supervisor?.getState() ?? null
+  const path = writeDiagnostics(dataRoot, {
+    version: app.getVersion(), platform: process.platform, arch: process.arch,
+    dataRoot, electronData, profile: currentProfile, safeMode, host: state,
+    settings: readSettings(dataRoot),
+  })
+  log('shell', 'diagnostics exported ' + path)
+  void shell.showItemInFolder(path)
+  new Notification({ title: 'DSH SilentEra', body: '诊断信息已导出：' + path }).show()
+}
+
+async function runTrayUpdateCheck(): Promise<void> {
+  try {
+    const status = await checkForUpdate(app.getVersion())
+    trayUpdateLabel = status.hasUpdate ? `发现新版本 ${status.latest}` : status.message
+    refreshTray()
+    const notification = new Notification({ title: 'DSH SilentEra', body: status.hasUpdate ? `发现新版本 v${status.latest}，点击打开更新面板。` : status.message })
+    if (status.hasUpdate) notification.on('click', () => { openControls('general') })
+    notification.show()
+  } catch (error) {
+    log('update', 'tray update check failed: ' + String((error as Error).message))
+  }
+}
+
 app.whenReady().then(async () => {
   await refreshLanArgs()
   installApplicationMenu(() => { openControls('general') })
@@ -122,15 +157,36 @@ app.whenReady().then(async () => {
     mainWindow?.show()
     createTray({
       show: () => { if (mainWindow !== null) { mainWindow.show(); mainWindow.focus() } },
+      reload: () => { if (mainWindow !== null && !mainWindow.isDestroyed()) mainWindow.webContents.reload() },
+      restartApp: () => { quitting = true; confirmedQuit = true; app.relaunch(); app.quit() },
       openControls: (page) => { openControls(page) },
+      exportDiagnostics: () => { exportDiagnostics() },
+      toggleSafeMode: () => { relaunchWithSafeMode(!safeMode) },
+      switchProfile: (name) => { switchProfile(name) },
+      openInBrowser: () => { const url = supervisor?.getState().url ?? null; if (url !== null) void shell.openExternal(url) },
+      openRecovery: () => { openControls('general') },
+      checkUpdate: () => { void runTrayUpdateCheck() },
       restartHost: () => { startHost(currentProfile) },
       quit: () => { app.quit() },
-    })
+    }, () => ({
+      profile: currentProfile,
+      profiles: listProfiles(dataRoot).map((entry) => entry.name),
+      hostStatus: supervisor?.getState().status ?? 'idle',
+      updateLabel: trayUpdateLabel,
+      safeMode,
+      hasBrowserUrl: Boolean(supervisor?.getState().url),
+    }))
   })
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (input.control && !input.shift && !input.alt && input.key === ',') {
-      event.preventDefault()
-      openControls('general')
+      event.preventDefault(); openControls('general'); return
+    }
+    const lower = input.key.toLowerCase()
+    if (input.key === 'F5' || (input.control && !input.shift && !input.alt && lower === 'r')) {
+      event.preventDefault(); mainWindow?.webContents.reload(); return
+    }
+    if (input.control && input.shift && lower === 'i') {
+      event.preventDefault(); mainWindow?.webContents.toggleDevTools(); return
     }
   })
   registerIpc()
@@ -227,7 +283,25 @@ function lanSnapshot(): LanStatus {
 }
 
 function patchPaths(): string[] {
-  return [userPatchPath, capabilityPatchPathValue]
+  return safeMode ? [] : [userPatchPath, capabilityPatchPathValue]
+}
+
+function switchProfile(name: string): void {
+  assertProfileName(name)
+  currentProfile = name
+  patchSettings(dataRoot, { profile: name })
+  log('shell', 'profile switched to ' + name)
+  startHost(name)
+  refreshTray()
+}
+
+function relaunchWithSafeMode(next: boolean): void {
+  const args = process.argv.slice(app.isPackaged ? 0 : 1).filter((a) => a !== '--safe-mode')
+  if (next) args.push('--safe-mode')
+  quitting = true
+  confirmedQuit = true
+  app.relaunch({ args })
+  app.quit()
 }
 
 /** ONE host at a time: switching profiles stops the previous host first. */
@@ -238,10 +312,20 @@ function startHost(profile: string): HostState {
   // plugin is added on the ready edge followed by one more boot.
   ensureShellPlugin({ profileDir, sourceDir: join(app.getAppPath(), 'plugins', 'dsh-silentera-shell') })
   const previous = supervisor
-  const next = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPaths: patchPaths(), extraArgs: lanExtraArgs, nodeExecPath: resolveNode() })
+  const next = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPaths: patchPaths(), extraArgs: lanExtraArgs, nodeExecPath: resolveNode(), extraEnv: proxyEnv(proxyProbe) })
   supervisor = next
   let pluginChecked = false
+  let slowNotice: Notification | null = null
+  const slowTimer = setTimeout(() => {
+    if (next.getState().status !== 'starting' || slowNotice !== null) return
+    slowNotice = new Notification({ title: 'DSH SilentEra', body: '内核启动已超过 1 分钟，仍在启动（点此查看）。' })
+    slowNotice.on('click', () => { if (mainWindow !== null) { mainWindow.show(); mainWindow.focus() } })
+    slowNotice.show()
+  }, 60000)
   next.onState((state) => {
+    if (state.status !== 'starting' && slowNotice !== null) { slowNotice.close(); slowNotice = null }
+    if (state.status !== 'starting') clearTimeout(slowTimer)
+    refreshTray()
     if (mainWindow === null || mainWindow.isDestroyed()) return
     mainWindow.webContents.send(IPC.stateEvent, state)
     if (state.status === 'ready' && state.url !== null) void loadHostUi(mainWindow, state.url)
@@ -297,6 +381,23 @@ function createWindow(): BrowserWindow {
   window.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url)
     return { action: 'deny' }
+  })
+  // Renderer crash recovery (0 s / 1 s / 3 s reload attempts, 60 s stable reset).
+  attachRendererRecovery(window, {
+    onAttempt: (n) => { log('recovery', 'renderer reload attempt ' + n) },
+    onExhausted: (detail) => {
+      if (window.isDestroyed()) return
+      const choice = dialog.showMessageBoxSync(window, {
+        type: 'error',
+        buttons: ['重试', '打开控制台', '忽略'],
+        defaultId: 0,
+        cancelId: 2,
+        message: '界面渲染失败',
+        detail: detail + '（已自动重试 3 次）',
+      })
+      if (choice === 0) { const state = supervisor?.getState(); if (state?.status === 'ready' && state.url) void window.loadURL(state.url); else window.webContents.reload() }
+      else if (choice === 1) openControls('general')
+    },
   })
   return window
 }
@@ -426,11 +527,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.selectProfile, (event, name: unknown): ProfilesSnapshot => {
     assertTrusted(event)
     if (typeof name !== 'string' || name.length === 0) throw new Error('invalid profile name')
-    assertProfileName(name)
-    currentProfile = name
-    patchSettings(dataRoot, { profile: name })
-    log('shell', 'profile switched to ' + name)
-    startHost(name)
+    switchProfile(name)
     return profilesSnapshot()
   })
   ipcMain.handle(IPC.profileCreate, (event, name: unknown): ProfilesSnapshot => {
@@ -475,7 +572,15 @@ function registerIpc(): void {
   })
   ipcMain.handle(IPC.checkUpdate, async (event) => {
     assertTrusted(event)
-    return checkForUpdate(app.getVersion())
+    const status = await checkForUpdate(app.getVersion())
+    trayUpdateLabel = status.hasUpdate ? `发现新版本 ${status.latest}` : status.message
+    refreshTray()
+    if (status.hasUpdate) {
+      const notification = new Notification({ title: 'DSH SilentEra', body: `发现新版本 v${status.latest}，点击打开更新面板。` })
+      notification.on('click', () => { openControls('general') })
+      notification.show()
+    }
+    return status
   })
   ipcMain.handle(IPC.exportCapabilities, async (event) => {
     assertTrusted(event)
@@ -536,9 +641,9 @@ function registerIpc(): void {
     assertTrusted(event)
     return { required: readSettings(dataRoot).onboardingDone !== true }
   })
-  ipcMain.handle(IPC.finishOnboarding, (event): void => {
+  ipcMain.handle(IPC.finishOnboarding, (event, choices: unknown): void => {
     assertTrusted(event)
-    patchSettings(dataRoot, { onboardingDone: true })
+    patchSettings(dataRoot, { onboardingDone: true, ...(choices !== null && typeof choices === 'object' ? { onboardingChoices: choices as Record<string, unknown> } : {}) })
   })
   ipcMain.handle(IPC.openDataDir, async (event): Promise<string> => {
     assertTrusted(event)

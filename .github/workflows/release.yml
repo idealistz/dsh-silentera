@@ -84,7 +84,7 @@ jobs:
       - run: npm run build
       - name: Build Windows NSIS
         if: matrix.platform == 'win'
-        run: npx electron-builder --config electron-builder.yml --win nsis --publish never
+        run: npx electron-builder --config electron-builder.yml --win nsis portable --publish never
       - name: Build Linux AppImage
         if: matrix.platform == 'linux'
         run: npx electron-builder --config electron-builder.yml --linux AppImage --publish never

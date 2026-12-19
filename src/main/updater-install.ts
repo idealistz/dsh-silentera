@@ -18,6 +18,7 @@ export function installUpdate(dataRoot: string, filePath: string, platform: Node
   const target = resolve(filePath)
   if (!target.startsWith(updatesDir) || !existsSync(target)) return { launched: false, message: '安装包路径无效' }
   if (platform !== 'win32') return { launched: false, message: '当前平台不支持自动安装，请手动运行：' + target }
+  if (process.env['PORTABLE_EXECUTABLE_DIR'] !== undefined) return { launched: false, message: '便携版请手动更新：从发布页下载新的安装包并替换当前文件夹。' }
   try {
     const child = spawn(target, ['/S'], { detached: true, stdio: 'ignore' })
     child.unref()

@@ -150,7 +150,7 @@ export interface DeckBridge {
   setAutostart(enabled: boolean): Promise<{ autostart: boolean; dataRoot: string }>
   openDataDir(): Promise<string>
   onboarding(): Promise<{ required: boolean }>
-  finishOnboarding(): Promise<void>
+  finishOnboarding(choices?: Record<string, unknown> | null): Promise<void>
   exportCapabilities(): Promise<{ json: string; markdown: string }>
   chooseDataDir(): Promise<string | null>
   theme(): Promise<'dark' | 'light'>

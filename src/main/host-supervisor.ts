@@ -18,6 +18,8 @@ export interface HostOptions {
   nodeExecPath?: string
   /** Extra app-level flags appended verbatim (LAN bind, TLS, trusted hosts). */
   extraArgs?: string[]
+  /** Extra environment entries (system proxy etc.) merged over process.env. */
+  extraEnv?: Record<string, string>
 }
 
 /**
@@ -78,7 +80,7 @@ export class HostSupervisor {
 
     log('host', 'spawn ' + JSON.stringify({ profile: this.options.profile, bin: this.options.binPath, args }))
     const child = spawn(this.options.nodeExecPath ?? process.execPath, [this.options.binPath, ...args], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOME: this.options.dataRoot, TMP: hostTemp, TEMP: hostTemp },
+      env: { ...process.env, ...(this.options.extraEnv ?? {}), ELECTRON_RUN_AS_NODE: '1', DSH_HOME: this.options.dataRoot, TMP: hostTemp, TEMP: hostTemp },
       // File-backed stdio: no pipes, no backpressure, transcript kept on disk.
       stdio: ['ignore', fd, fd],
     })

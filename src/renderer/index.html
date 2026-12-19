@@ -5,40 +5,52 @@
 <link rel="stylesheet" href="vendor/official-base.css" />
 <link rel="stylesheet" href="vendor/official-brand.css" />
 <style>
-  /* The window has ONE job before the host answers: say where we are. Every
-     colour and font here comes from the official design platform tokens, so this
-     surface belongs to the product rather than to a second design language. */
   html,body{height:100%;margin:0}
   body{display:grid;place-items:center;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);
     font:13px/1.6 var(--dsw-font-family);-webkit-app-region:drag}
   .inner{display:flex;flex-direction:column;align-items:center;gap:14px;-webkit-app-region:no-drag}
-  img{width:56px;height:56px}
+  img.whale{width:56px;height:56px}
   .title{font-family:var(--dsw-font-family-brand);font-weight:600;font-size:15px;letter-spacing:.2px}
   .hint{color:var(--dsw-alias-label-secondary);font-size:12px;text-align:center;max-width:420px;white-space:pre-wrap}
-  .spinner{width:16px;height:16px;border-radius:50%;border:2px solid var(--dsw-alias-border-l3);
-    border-top-color:var(--dsw-alias-brand-primary);animation:spin 900ms linear infinite}
+  .spinner{width:16px;height:16px;border-radius:50%;border:2px solid var(--dsw-alias-border-l3);border-top-color:var(--dsw-alias-brand-primary);animation:spin 900ms linear infinite}
   .spinner.hidden{display:none}
   @keyframes spin{to{transform:rotate(360deg)}}
-  button{height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--dsw-alias-border-l3);
-    background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);cursor:pointer;font:12px var(--dsw-font-family);display:none}
-  button.show{display:inline-block}
+  #retry{height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);cursor:pointer;font:12px var(--dsw-font-family);display:none;-webkit-app-region:no-drag}
+  #retry.show{display:inline-block}
   .onboard{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.35);z-index:30;-webkit-app-region:no-drag}
   .onboard.show{display:grid}
-  .onboard .card{width:min(520px,90vw);background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l3);border-radius:14px;padding:22px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+  .onboard .card{width:min(600px,92vw);background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l3);border-radius:14px;padding:22px 24px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+  .ob-progress{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dsw-alias-label-secondary);margin-bottom:8px}
+  .ob-bar{display:flex;gap:4px;flex:1}
+  .ob-bar i{height:3px;flex:1;border-radius:2px;background:var(--dsw-alias-border-l3)}
+  .ob-bar i.on{background:var(--dsw-alias-brand-primary)}
   .onboard h2{margin:0 0 8px;font-size:16px;font-family:var(--dsw-font-family-brand)}
-  .onboard p{margin:0 0 12px;color:var(--dsw-alias-label-secondary);font-size:13px}
-  .onboard .actions{display:flex;justify-content:flex-end;gap:8px}
+  .onboard p{margin:0 0 12px;color:var(--dsw-alias-label-secondary);font-size:13px;white-space:pre-wrap}
+  .ob-opt{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--dsw-alias-border-l3);border-radius:8px;padding:8px 10px;margin:6px 0;cursor:pointer;font-size:13px}
+  .ob-opt.sel{border-color:var(--dsw-alias-brand-primary)}
+  .ob-opt small{display:block;color:var(--dsw-alias-label-secondary);font-size:12px}
+  .onboard .actions{display:flex;justify-content:space-between;gap:8px;margin-top:14px}
+  .onboard button{height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);cursor:pointer;font:12px var(--dsw-font-family)}
+  .onboard button.primary{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);color:#fff}
+  .onboard button.ghost{background:transparent;border-color:transparent;color:var(--dsw-alias-label-secondary)}
+  .ob-icon{width:32px;height:32px;border-radius:8px;background:var(--dsw-alias-bg-layer-3);padding:4px}
 </style></head>
 <body>
   <div class="onboard" id="onboard">
     <div class="card">
-      <h2>欢迎使用 DSH SilentEra</h2>
-      <p>基于官方 @deepseek-ai/dsh 内核。首次启动会初始化 profile，随后自动加载官方界面；你可以在「设置 → SilentEra」里管理 profile、快照、插件与终端。</p>
-      <div class="actions"><button id="onboard-start">开始使用</button></div>
+      <div class="ob-progress"><div class="ob-bar" id="ob-bar"></div><span id="ob-count"></span></div>
+      <div id="ob-body"></div>
+      <div class="actions">
+        <button class="ghost" id="ob-skip">跳过</button>
+        <div style="display:flex;gap:8px">
+          <button id="ob-back">上一步</button>
+          <button class="primary" id="ob-next">下一步</button>
+        </div>
+      </div>
     </div>
   </div>
   <div class="inner">
-    <img id="logo" src="vendor/logo.svg" alt="DSH SilentEra" />
+    <img class="whale" id="logo" src="vendor/logo.svg" alt="DSH SilentEra" />
     <div class="title">DSH SilentEra</div>
     <div class="spinner" id="spinner"></div>
     <div class="hint" id="hint">正在启动内核宿主…</div>
@@ -55,38 +67,59 @@
     if (logo) logo.src = theme === 'dark' ? 'vendor/logo-dark.svg' : 'vendor/logo.svg'
   }
 
+  // ── 6-step onboarding (mirrors dsh-desktop-next: Welcome / Market / Remote / Computer Use / Browser access / Recovery)
+  const choices = { market: 'official', remoteControl: false, computerUse: false, browserAccess: false, networkExposure: 'loopback' }
+  const steps = [
+    { title: '欢迎使用 DSH SilentEra', body: '基于官方 @deepseek-ai/dsh 内核。几步选择常用功能，就可以开始。', render: () => '<p>应用图标：官方 DeepSeek 标识。之后所有设置都在窗口里随时可改。</p>' },
+    { title: '插件市场', body: '浏览和安装社区/官方插件。也可以先不开启，以后在插件页调整。', render: () => opt('market', 'official', '官方插件市场', '内核自带的插件市场（推荐）') + opt('market', 'off', '暂不开启', '以后可在插件页开启') },
+    { title: '远程控制', body: '通过 Agents Anywhere 从手机/平板继续对话，属于云端中转能力。本版本不包含中转站，此步仅作说明，不会启用任何东西。', render: () => '<p>（本版本未包含远程控制）</p>' },
+    { title: 'Computer Use', body: '让 AI 查看屏幕并操作鼠标键盘。属于官方「自动电脑操作」实验插件，可在官方 插件 → 实验性插件 页开启；此步仅作说明。', render: () => '<p>（在官方插件页开启）</p>' },
+    { title: '浏览器访问', body: '允许在浏览器中打开当前 Profile，并选择可访问的设备范围。', render: () => opt('browserAccess', true, '允许浏览器访问', '开启后可用手机/另一台电脑打开当前 Profile') + opt('browserAccess', false, '不开启（仅桌面）', '保持仅本机可用') + (choices.browserAccess ? opt('networkExposure', 'loopback', '仅本机', '只有这台电脑能连接') + opt('networkExposure', 'lan', '局域网（Beta）', '同一局域网的其他设备可连接，使用自签 HTTPS 证书') : '') },
+    { title: '恢复模式', body: '恢复助手用于 Profile 无法启动时排查问题；平时可在 设置 → SilentEra → 快照 里创建/恢复安全快照。', render: () => '<p>点击「完成」结束引导。</p>' },
+  ]
+  let step = 0
+  const el = (id) => document.getElementById(id)
+  function opt(key, value, label, detail) {
+    const on = choices[key] === value
+    return '<label class="ob-opt' + (on ? ' sel' : '') + '" data-key="' + key + '" data-value="' + String(value) + '"><input type="radio" ' + (on ? 'checked' : '') + ' name="' + key + '" /><div><div>' + label + '</div><small>' + detail + '</small></div></label>'
+  }
+  function renderStep() {
+    const s = steps[step]
+    el('ob-count').textContent = (step + 1) + ' / ' + steps.length
+    el('ob-bar').innerHTML = steps.map((_, i) => '<i class="' + (i <= step ? 'on' : '') + '"></i>').join('')
+    el('ob-body').innerHTML = '<h2>' + s.title + '</h2><p>' + s.body + '</p>' + (s.render ? s.render() : '')
+    el('ob-back').style.visibility = step === 0 ? 'hidden' : 'visible'
+    el('ob-next').textContent = step === steps.length - 1 ? '完成' : '下一步'
+    for (const row of el('ob-body').querySelectorAll('.ob-opt')) {
+      row.addEventListener('click', () => {
+        const key = row.getAttribute('data-key')
+        const raw = row.getAttribute('data-value')
+        choices[key] = raw === 'true' ? true : raw === 'false' ? false : raw
+        renderStep()
+      })
+    }
+  }
+  async function finish(skipped) {
+    try { await window.deck.finishOnboarding(skipped ? null : choices) } catch {}
+    if (!skipped && choices.browserAccess) { try { await window.deck.setLan(true) } catch {} }
+    el('onboard').classList.remove('show')
+  }
+  el('ob-next').addEventListener('click', () => { if (step < steps.length - 1) { step += 1; renderStep() } else void finish(false) })
+  el('ob-back').addEventListener('click', () => { if (step > 0) { step -= 1; renderStep() } })
+  el('ob-skip').addEventListener('click', () => void finish(true))
+
   if (window.deck) {
     Promise.resolve(window.deck.onboarding?.()).then((value) => {
-      if (value && value.required) document.getElementById('onboard').classList.add('show')
+      if (value && value.required) { el('onboard').classList.add('show'); renderStep() }
     }).catch(() => {})
-    document.getElementById('onboard-start')?.addEventListener('click', async () => {
-      try { await window.deck.finishOnboarding?.() } catch {}
-      document.getElementById('onboard').classList.remove('show')
-    })
     Promise.resolve(window.deck.theme()).then((theme) => { if (theme) applyTheme(theme) }).catch(() => {})
     window.deck.onTheme((theme) => applyTheme(theme))
     window.deck.onState((state) => {
-      if (state.status === 'ready') {
-        spinner.classList.add('hidden')
-        hint.textContent = '内核已就绪'
-        retry.classList.remove('show')
-        return
-      }
-      if (state.status === 'failed') {
-        spinner.classList.add('hidden')
-        hint.textContent = '内核启动失败：' + (state.error ?? 'unknown')
-        retry.classList.add('show')
-        return
-      }
-      spinner.classList.remove('hidden')
-      hint.textContent = '正在启动内核宿主…（pid ' + (state.pid ?? '-') + '）'
+      if (state.status === 'ready') { spinner.classList.add('hidden'); hint.textContent = '内核已就绪'; retry.classList.remove('show'); return }
+      if (state.status === 'failed') { spinner.classList.add('hidden'); hint.textContent = '内核启动失败：' + (state.error ?? 'unknown'); retry.classList.add('show'); return }
+      spinner.classList.remove('hidden'); hint.textContent = '正在启动内核宿主…（pid ' + (state.pid ?? '-') + '）'
     })
-    retry.addEventListener('click', () => {
-      retry.classList.remove('show')
-      spinner.classList.remove('hidden')
-      hint.textContent = '正在重启内核宿主…'
-      window.deck.restart()
-    })
+    retry.addEventListener('click', () => { retry.classList.remove('show'); spinner.classList.remove('hidden'); hint.textContent = '正在重启内核宿主…'; window.deck.restart() })
   } else {
     hint.textContent = 'preload 桥未加载'
   }

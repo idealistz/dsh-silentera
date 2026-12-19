@@ -13,8 +13,10 @@ asar: true
 asarUnpack:
   - node_modules/node-pty/**/*
 win:
+  icon: build/icon.ico
   target:
     - nsis
+    - portable
   # Signing is deliberately absent: an unsigned installer must never be shipped as
   # an auto-update source. Set CSC_LINK/CSC_KEY_PASSWORD in CI when a certificate exists.
 nsis:
@@ -22,9 +24,11 @@ nsis:
   allowToChangeInstallationDirectory: true
   perMachine: false
 mac:
+  icon: build/icon.png
   target:
     - dmg
   hardenedRuntime: true
 linux:
+  icon: build/icon.png
   target:
     - AppImage

@@ -22,6 +22,8 @@ export interface Settings {
   onboardingDone?: boolean
   /** Native controls window geometry (its own memory, separate from the main window). */
   controlsWindow?: WindowState | null
+  /** Choices made in the six-step onboarding wizard. */
+  onboardingChoices?: Record<string, unknown> | null
 }
 
 const FILE = 'settings.json'
