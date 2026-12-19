@@ -12,9 +12,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag, e.g. v0.0.3 (must match package.json version)'
+        description: 'Release tag, e.g. v0.0.5 (must match package.json version)'
         required: true
         type: string
+      macos:
+        description: 'Also build the macOS dmg (needs a macOS runner)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -69,9 +73,6 @@ jobs:
           - os: ubuntu-latest
             platform: linux
             artifact: linux
-          - os: macos-13
-            platform: mac
-            artifact: mac
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -87,11 +88,6 @@ jobs:
       - name: Build Linux AppImage
         if: matrix.platform == 'linux'
         run: npx electron-builder --config electron-builder.yml --linux AppImage --publish never
-      - name: Build macOS dmg
-        if: matrix.platform == 'mac'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --config electron-builder.yml --mac dmg --publish never
       - name: Collect artifacts
         shell: bash
         run: |
@@ -105,8 +101,34 @@ jobs:
           path: dist-artifacts/
           if-no-files-found: error
 
+  build-mac:
+    needs: resolve
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.macos == true }}
+    runs-on: macos-13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - name: Build macOS dmg
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --config electron-builder.yml --mac dmg --publish never
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist-artifacts && find out -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.zip' \) -exec cp {} dist-artifacts/ \; && ls -la dist-artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist-artifacts/
+          if-no-files-found: error
+
   publish:
-    needs: [resolve, build]
+    needs: [resolve, build, build-mac]
+    if: ${{ always() && needs.resolve.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
