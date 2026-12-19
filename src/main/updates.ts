@@ -12,7 +12,7 @@ export interface UpdateStatus {
   message: string
 }
 
-const TIMEOUT_MS = 8000
+const TIMEOUT_MS = 20000
 
 function compare(a: string, b: string): number {
   const pa = a.split(/[.-]/u).map((part) => Number.parseInt(part, 10))
@@ -31,8 +31,11 @@ const DEFAULT_UPDATE_FEED = 'https://github.com/idealistz/dsh-silentera/releases
 
 export async function checkForUpdate(current: string): Promise<UpdateStatus> {
   const feed = (process.env['SILENTERA_UPDATE_URL']?.trim() || DEFAULT_UPDATE_FEED)
-  try {
-    const response = await fetch(feed, { signal: AbortSignal.timeout(TIMEOUT_MS) })
+  let lastError = ''
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      // GitHub 在不稳定链路上会偶发重置；检查这一步多试两次，不把网络抖动当「已是最新」。
+      const response = await fetch(feed, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' })
     if (response.status !== 200) {
       return { current, latest: null, hasUpdate: false, url: feed, sha256: null, message: '更新源返回 ' + response.status }
     }
@@ -50,7 +53,10 @@ export async function checkForUpdate(current: string): Promise<UpdateStatus> {
       sha256: typeof body.sha256 === 'string' ? body.sha256 : null,
       message: hasUpdate ? '发现新版本 ' + latest : '已是最新版本',
     }
-  } catch (error) {
-    return { current, latest: null, hasUpdate: false, url: feed, sha256: null, message: '检查失败：' + (error as Error).message }
+    } catch (error) {
+      lastError = (error as Error).message
+      if (attempt < 3) await new Promise((done) => { setTimeout(done, attempt * 1500) })
+    }
   }
+  return { current, latest: null, hasUpdate: false, url: feed, sha256: null, message: '检查失败：' + lastError }
 }

@@ -1,13 +1,13 @@
-import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { log } from './logger'
 
 /**
- * The download half of the updater, ported from update-download.ts with two
- * deliberate changes: a sha256 from the feed is REQUIRED when present, and the
- * shell never launches the installer silently - it opens it so the OS shows its
- * own trust prompt. Silent install of an unsigned package is how supply chains die.
+ * The download half of the updater. A sha256 from the feed is REQUIRED when
+ * present; partial files (.part) survive connection resets and resume with a
+ * Range request, because a 250 MB installer over a flaky link must not restart
+ * from zero on every reset. Install is a separate, explicit step.
  */
 export interface DownloadResult {
   ok: boolean
@@ -15,33 +15,55 @@ export interface DownloadResult {
   message: string
 }
 
+const ATTEMPTS = 8
+const ATTEMPT_TIMEOUT_MS = 5 * 60 * 1000
+
+function sleep(ms: number): Promise<void> { return new Promise((done) => { setTimeout(done, ms) }) }
+
 export async function downloadUpdate(options: { dataRoot: string; url: string; sha256?: string }): Promise<DownloadResult> {
   const dir = join(options.dataRoot, 'updates')
   mkdirSync(dir, { recursive: true })
   const name = options.url.split('/').pop() ?? 'installer.bin'
   const target = join(dir, name.replace(/[^A-Za-z0-9._-]/gu, '_'))
+  const part = target + '.part'
   if (existsSync(target)) rmSync(target, { force: true })
 
-  try {
-    // A packaged installer is hundreds of MB; 60 s aborted the stream mid-body on slow links.
-    const response = await fetch(options.url, { signal: AbortSignal.timeout(30 * 60 * 1000) })
-    if (!response.ok || response.body === null) return { ok: false, path: null, message: '下载失败 HTTP ' + response.status }
-    const stream = createWriteStream(target)
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-      stream.write(chunk)
+  let lastError = ''
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+    const offset = existsSync(part) ? statSync(part).size : 0
+    try {
+      const headers: Record<string, string> = offset > 0 ? { Range: `bytes=${offset}-` } : {}
+      const response = await fetch(options.url, { headers, signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS), redirect: 'follow' })
+      if (response.status === 416) break
+      if (!response.ok || response.body === null) throw new Error('HTTP ' + response.status)
+      let append = offset > 0 && response.status === 206
+      if (offset > 0 && response.status === 200) { rmSync(part, { force: true }); append = false }
+      if (!append) appendFileSync(part, new Uint8Array(0)) // ensure the file exists
+      for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+        appendFileSync(part, chunk)
+      }
+      break
+    } catch (error) {
+      lastError = (error as Error).message
+      log('update', `download attempt ${attempt}/${ATTEMPTS} interrupted at ${existsSync(part) ? statSync(part).size : 0} bytes: ${lastError}`)
+      if (attempt === ATTEMPTS) return { ok: false, path: null, message: '下载异常：' + lastError }
+      await sleep(attempt * 2000)
     }
-    await new Promise<void>((resolvePromise) => { stream.end(() => { resolvePromise() }) })
-  } catch (error) {
-    return { ok: false, path: null, message: '下载异常：' + (error as Error).message }
   }
+  if (!existsSync(part)) return { ok: false, path: null, message: '下载失败：' + (lastError || '无数据') }
 
+  // If the feed has a checksum, it is the completeness proof (we do not trust an
+  // unverified file, and a mismatch throws away only the partial file).
   if (options.sha256 !== undefined && options.sha256.length > 0) {
-    const digest = createHash('sha256').update(readFileSync(target)).digest('hex')
+    const digest = createHash('sha256').update(readFileSync(part)).digest('hex')
     if (digest.toLowerCase() !== options.sha256.toLowerCase()) {
-      rmSync(target, { force: true })
+      rmSync(part, { force: true })
       log('update', 'checksum mismatch, file discarded')
       return { ok: false, path: null, message: '校验和不匹配，已丢弃安装包' }
     }
   }
+  rmSync(target, { force: true })
+  appendFileSync(target, readFileSync(part))
+  rmSync(part, { force: true })
   return { ok: true, path: target, message: '已下载并通过校验' }
 }
