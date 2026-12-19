@@ -1,0 +1,156 @@
+name: Release Packages
+
+# Mirrors the reference desktop's release-packages.yml: tag/dispatch triggers,
+# a resolve job that pins tag == package.json version, a per-OS build matrix
+# (Windows NSIS, Linux AppImage, macOS dmg), then one publish job that attaches
+# every artifact plus checksums and the update feed.
+on:
+  push:
+    tags: ['v*']
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v0.0.3 (must match package.json version)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DSH_TELEMETRY_DISABLED: '1'
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: resolve
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = 'push' ]; then TAG="$REF_NAME"
+          elif [ "$EVENT_NAME" = 'release' ]; then TAG="$RELEASE_TAG"
+          else TAG="$INPUT_TAG"
+          fi
+          TAG="${TAG#v}"; TAG="v$TAG"
+          VERSION="${TAG#v}"
+          PKG="$(node -p "require('./package.json').version")"
+          if [ "$VERSION" != "$PKG" ]; then
+            echo "tag $TAG does not match package.json version $PKG" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            artifact: windows
+          - os: ubuntu-latest
+            platform: linux
+            artifact: linux
+          - os: macos-14
+            platform: mac
+            artifact: mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - name: Build Windows NSIS
+        if: matrix.platform == 'win'
+        run: npx electron-builder --config electron-builder.yml --win nsis --publish never
+      - name: Build Linux AppImage
+        if: matrix.platform == 'linux'
+        run: npx electron-builder --config electron-builder.yml --linux AppImage --publish never
+      - name: Build macOS dmg
+        if: matrix.platform == 'mac'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --config electron-builder.yml --mac dmg --publish never
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-artifacts
+          find out -maxdepth 2 -type f \( -name '*.exe' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.zip' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*.blockmap' -o -name 'latest*.yml' \) -exec cp {} dist-artifacts/ \;
+          ls -la dist-artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist-artifacts/
+          if-no-files-found: error
+
+  publish:
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Gather files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-release
+          find artifacts -type f -exec cp {} dist-release/ \;
+          ls -la dist-release
+      - name: Checksums and update feed
+        shell: bash
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist-release
+          sha256sum * > checksums.txt
+          WIN_EXE="$(ls *.exe | head -1)"
+          SHA="$(sha256sum "$WIN_EXE" | cut -d' ' -f1)"
+          ENCODED="$(node -e 'console.log(encodeURIComponent(process.argv[1]))' "$WIN_EXE")"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ENCODED}"
+          URL="$URL" SHA="$SHA" VERSION="$VERSION" node -e '
+            const fs = require("node:fs");
+            fs.writeFileSync("update.json", JSON.stringify({
+              version: process.env.VERSION,
+              url: process.env.URL,
+              sha256: process.env.SHA,
+              notes: "DSH SilentEra " + process.env.VERSION,
+            }, null, 2) + "\n");'
+          cat update.json
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "DSH SilentEra $VERSION" --notes "Windows NSIS · Linux AppImage · macOS dmg（未签名）"
+          fi
+          gh release upload "$TAG" dist-release/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
