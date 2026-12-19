@@ -26,11 +26,11 @@ function compare(a: string, b: string): number {
   return 0
 }
 
+/** GitHub Releases 上的默认更新源；SILENTERA_UPDATE_URL 可覆盖。 */
+const DEFAULT_UPDATE_FEED = 'https://github.com/idealistz/dsh-silentera/releases/latest/download/update.json'
+
 export async function checkForUpdate(current: string): Promise<UpdateStatus> {
-  const feed = process.env['SILENTERA_UPDATE_URL']?.trim()
-  if (feed === undefined || feed.length === 0) {
-    return { current, latest: null, hasUpdate: false, url: null, sha256: null, message: '未配置更新源（设置 SILENTERA_UPDATE_URL 后可用）' }
-  }
+  const feed = (process.env['SILENTERA_UPDATE_URL']?.trim() || DEFAULT_UPDATE_FEED)
   try {
     const response = await fetch(feed, { signal: AbortSignal.timeout(TIMEOUT_MS) })
     if (response.status !== 200) {

@@ -1,6 +1,6 @@
 {
   "name": "dsh-silentera",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "private": true,
   "description": "Independent desktop shell for the DeepSeek Harness plugin core (Electron + official @deepseek-ai/dsh packages).",
   "license": "MIT",

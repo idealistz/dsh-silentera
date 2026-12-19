@@ -93,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist-artifacts
-          find out -maxdepth 2 -type f \( -name '*.exe' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.zip' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*.blockmap' -o -name 'latest*.yml' \) -exec cp {} dist-artifacts/ \;
+          find out -maxdepth 1 -type f \( -name '*.exe' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.zip' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*.blockmap' -o -name 'latest*.yml' \) -exec cp {} dist-artifacts/ \;
           ls -la dist-artifacts
       - uses: actions/upload-artifact@v4
         with:
@@ -150,9 +150,11 @@ jobs:
           set -euo pipefail
           cd dist-release
           sha256sum * > checksums.txt
-          WIN_EXE="$(ls *.exe | head -1)"
+          WIN_EXE="$(ls -1 *Setup*.exe | head -1)"
           SHA="$(sha256sum "$WIN_EXE" | cut -d' ' -f1)"
-          ENCODED="$(node -e 'console.log(encodeURIComponent(process.argv[1]))' "$WIN_EXE")"
+          # GitHub normalises spaces in release asset names to dots.
+          NORMALISED="${WIN_EXE// /.}"
+          ENCODED="$(node -e 'console.log(encodeURIComponent(process.argv[1]))' "$NORMALISED")"
           URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ENCODED}"
           URL="$URL" SHA="$SHA" VERSION="$VERSION" node -e '
             const fs = require("node:fs");

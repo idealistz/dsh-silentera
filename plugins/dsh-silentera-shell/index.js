@@ -174,8 +174,7 @@ async function installBundle(spec) {
 }
 
 async function checkUpdate() {
-  const feed = process.env['SILENTERA_UPDATE_URL']?.trim()
-  if (!feed) return { configured: false, message: '未配置更新源（设置 SILENTERA_UPDATE_URL）' }
+  const feed = process.env['SILENTERA_UPDATE_URL']?.trim() || 'https://github.com/idealistz/dsh-silentera/releases/latest/download/update.json'
   try {
     const r = await fetch(feed, { signal: AbortSignal.timeout(8000) })
     if (!r.ok) return { configured: true, message: '更新源返回 ' + r.status }
