@@ -5,6 +5,7 @@ directories:
   buildResources: build
 files:
   - dist/**/*
+  - plugins/**/*
   - electron-builder.yml
 asar: true
 # node-pty is a native addon used by the PTY SIDECAR, which runs under Node, not
