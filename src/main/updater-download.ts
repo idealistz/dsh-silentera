@@ -23,7 +23,8 @@ export async function downloadUpdate(options: { dataRoot: string; url: string; s
   if (existsSync(target)) rmSync(target, { force: true })
 
   try {
-    const response = await fetch(options.url, { signal: AbortSignal.timeout(60000) })
+    // A packaged installer is hundreds of MB; 60 s aborted the stream mid-body on slow links.
+    const response = await fetch(options.url, { signal: AbortSignal.timeout(30 * 60 * 1000) })
     if (!response.ok || response.body === null) return { ok: false, path: null, message: '下载失败 HTTP ' + response.status }
     const stream = createWriteStream(target)
     for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
