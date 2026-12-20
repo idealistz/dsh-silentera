@@ -36,6 +36,14 @@ export const IPC = {
   themeEvent: 'deck:theme-changed',
   downloadUpdate: 'deck:download-update',
   installUpdate: 'deck:install-update',
+  exportDiagnostics: 'deck:export-diagnostics',
+  relaunchSafeMode: 'deck:relaunch-safe-mode',
+  updateProgress: 'deck:update-progress',
+  keybindings: 'deck:keybindings',
+  setKeybindings: 'deck:set-keybindings',
+  locale: 'deck:locale',
+  setLocale: 'deck:set-locale',
+  localeEvent: 'deck:locale-changed',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -162,4 +170,20 @@ export interface DeckBridge {
   ptyWrite(data: string): Promise<void>
   ptyStop(): Promise<void>
   onPtyEvent(listener: (event: { type: string; data?: string; message?: string; code?: number }) => void): () => void
+  exportDiagnostics(): Promise<string>
+  relaunchSafeMode(next: boolean): Promise<void>
+  onUpdateProgress(listener: (progress: UpdateProgress) => void): () => void
+  keybindings(): Promise<{ actions: Array<{ id: string; zh: string; en: string; default: string }>; bindings: Record<string, string> }>
+  setKeybindings(bindings: Record<string, string>): Promise<{ ok: boolean; error?: string }>
+  locale(): Promise<Locale>
+  setLocale(locale: Locale): Promise<Locale>
+  onLocale(listener: (locale: Locale) => void): () => void
+}
+
+export type Locale = 'zh' | 'en'
+
+export interface UpdateProgress {
+  received: number
+  total: number | null
+  phase: 'downloading' | 'verifying' | 'done' | 'error'
 }

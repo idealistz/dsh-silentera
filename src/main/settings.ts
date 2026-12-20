@@ -24,6 +24,10 @@ export interface Settings {
   controlsWindow?: WindowState | null
   /** Choices made in the six-step onboarding wizard. */
   onboardingChoices?: Record<string, unknown> | null
+  /** Shell UI language: zh | en (defaults to the OS locale). */
+  locale?: 'zh' | 'en'
+  /** User keybindings by action id (e.g. settings: "CommandOrControl+,"). */
+  keybindings?: Record<string, string> | null
 }
 
 const FILE = 'settings.json'
@@ -38,7 +42,9 @@ export function readSettings(dataRoot: string): Settings {
     const lan = raw.lan !== null && typeof raw.lan === 'object' ? raw.lan : null
     const onboardingDone = raw.onboardingDone === true
     const controlsWindow = raw.controlsWindow !== null && typeof raw.controlsWindow === 'object' ? raw.controlsWindow : null
-    return { profile, window, lan, onboardingDone, controlsWindow }
+    const locale = raw.locale === 'zh' || raw.locale === 'en' ? raw.locale : undefined
+    const keybindings = raw.keybindings !== null && typeof raw.keybindings === 'object' ? raw.keybindings : null
+    return { profile, window, lan, onboardingDone, controlsWindow, ...(locale ? { locale } : {}), keybindings }
   } catch {
     return { profile: null, window: null, lan: null, onboardingDone: false, controlsWindow: null }
   }

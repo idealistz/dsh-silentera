@@ -44,7 +44,12 @@
     <button data-page="terminal">终端</button>
     <button data-page="update">更新</button>
     <button data-page="network">网络与启动</button>
+    <button data-page="recovery">恢复助手</button>
+    <button data-page="shortcuts">快捷键</button>
   </nav>
+  <div style="margin-top:auto;padding:8px 6px">
+    <select id="lang-sel" class="b" style="width:100%"><option value="zh">中文</option><option value="en">English</option></select>
+  </div>
 </aside>
 <main><div class="pane">
   <section id="page-general"><h1>概览</h1><div class="hint" id="ov-status">读取中…</div><div class="card" id="ov-card" style="margin-top:10px"></div></section>
@@ -52,20 +57,25 @@
   <section id="page-terminal" class="hidden"><h1>终端</h1><div class="row"><button class="b" id="pty-start">启动</button><button class="b" id="pty-stop">停止</button><button class="b" id="pty-clear">清屏</button></div><div id="term"></div><div class="row"><input id="pty-input" class="grow" placeholder="输入命令后回车（真 PTY）" /><button class="b" id="pty-send">发送</button></div></section>
   <section id="page-update" class="hidden"><h1>更新</h1><div class="row"><button class="b" id="check-update">检查更新</button><button class="b hidden" id="download-update">下载更新</button><button class="b hidden" id="install-update">安装并重启</button></div><pre id="update-out"></pre></section>
   <section id="page-network" class="hidden"><h1>网络与启动</h1><div class="row"><button class="b" id="lan-toggle">局域网访问</button><button class="b" id="autostart-toggle">开机自启</button></div><pre id="lan-urls"></pre></section>
+  <section id="page-recovery" class="hidden"><h1 id="h-recovery">恢复助手</h1><div class="hint" id="rec-status">读取中…</div><div class="row"><button class="b" id="rec-restart">重新启动宿主</button><button class="b" id="rec-safe">进入安全模式并重启</button><button class="b" id="rec-export">导出诊断信息</button><button class="b" id="rec-backup">创建安全快照</button></div><ul class="list" id="rec-backups"></ul><pre id="rec-out"></pre></section>
+  <section id="page-shortcuts" class="hidden"><h1 id="h-shortcuts">快捷键</h1><div class="hint" id="kb-hint">点击输入框后按下新的组合键即可改绑；留空恢复默认。</div><div id="kb-list"></div><div class="row"><button class="b" id="kb-save">保存</button><button class="b" id="kb-reset">恢复默认</button></div><pre id="kb-out"></pre></section>
 </div></main>
 <script src="vendor/xterm.js"></script>
 <script>
   const $ = (id) => document.getElementById(id)
   const currentPage = new URLSearchParams(location.search).get('page') || 'general'
   const deck = window.deck
+  let uiLocale = 'zh'
+  const PAGES = ['general','profiles','terminal','update','network','recovery','shortcuts']
   function show(page) {
-    for (const sec of ['general','profiles','terminal','update','network']) {
-      $('page-' + sec).classList.toggle('hidden', sec !== page)
-    }
+    for (const sec of PAGES) $('page-' + sec).classList.toggle('hidden', sec !== page)
     for (const b of document.querySelectorAll('nav button')) b.classList.toggle('active', b.dataset.page === page)
+    if (page === 'recovery') fillRecovery().catch(() => {})
+    if (page === 'shortcuts') loadKb().catch(() => {})
+    if (page === 'update') loadUpdateState()
   }
   for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => show(b.dataset.page))
-  show(['general','profiles','terminal','update','network'].includes(currentPage) ? currentPage : 'general')
+  show(PAGES.includes(currentPage) ? currentPage : 'general')
 
   const applyTheme = (theme) => {
     document.body.toggleAttribute('data-ds-dark-theme', theme === 'dark')
@@ -139,13 +149,100 @@
 
   // network + autostart
   const renderNetwork = (lan, sys) => {
-    $('lan-toggle').textContent = '局域网访问：' + (lan.enabled ? '已开启' : '已关闭')
-    $('lan-urls').textContent = lan.enabled ? (lan.urls.join('\n') || '宿主启动后显示地址') : '关闭状态仅本机可访问'
-    $('autostart-toggle').textContent = '开机自启：' + (sys.autostart ? '已开启' : '已关闭')
+    const L = (zh, en) => uiLocale === 'en' ? en : zh
+    $('lan-toggle').textContent = L('局域网访问：', 'LAN access: ') + (lan.enabled ? L('已开启', 'On') : L('已关闭', 'Off'))
+    $('lan-urls').textContent = lan.enabled ? (lan.urls.join('\n') || L('宿主启动后显示地址', 'URLs appear once the host starts')) : L('关闭状态仅本机可访问', 'Off: only this computer can connect')
+    $('autostart-toggle').textContent = L('开机自启：', 'Autostart: ') + (sys.autostart ? L('已开启', 'On') : L('已关闭', 'Off'))
   }
   let lanState = { enabled: false, urls: [] }, sysState = { autostart: false }
   deck?.lanStatus?.().then((l) => { lanState = l; renderNetwork(lanState, sysState) }).catch(() => {})
   deck?.systemPrefs?.().then((s) => { sysState = s; renderNetwork(lanState, sysState) }).catch(() => {})
   $('lan-toggle').addEventListener('click', async () => { lanState = await deck.setLan(!lanState.enabled); renderNetwork(lanState, sysState) })
   $('autostart-toggle').addEventListener('click', async () => { sysState = await deck.setAutostart(!sysState.autostart); renderNetwork(lanState, sysState) })
+
+  // ── locale switch ─────────────────────────────────────────
+  function applyLocale(locale) {
+    uiLocale = locale === 'en' ? 'en' : 'zh'
+    const L = (zh, en) => uiLocale === 'en' ? en : zh
+    document.documentElement.lang = uiLocale === 'en' ? 'en' : 'zh-CN'
+    const navLabels = { general: ['概览','Overview'], profiles: ['Profile','Profiles'], terminal: ['终端','Terminal'], update: ['更新','Updates'], network: ['网络与启动','Network & Startup'], recovery: ['恢复助手','Recovery Assistant'], shortcuts: ['快捷键','Shortcuts'] }
+    for (const b of document.querySelectorAll('nav button')) { const t = navLabels[b.dataset.page]; if (t) b.textContent = L(t[0], t[1]) }
+    const set = (id, zh, en) => { const e = $(id); if (e) e.textContent = L(zh, en) }
+    set('h-recovery', '恢复助手', 'Recovery Assistant'); set('h-shortcuts', '快捷键', 'Shortcuts')
+    set('rec-restart', '重新启动宿主', 'Restart Host'); set('rec-safe', '进入安全模式并重启', 'Enter Safe Mode & Restart'); set('rec-export', '导出诊断信息', 'Export Diagnostics'); set('rec-backup', '创建安全快照', 'Create Snapshot')
+    set('kb-hint', '点击输入框后按下新的组合键即可改绑；Backspace 清空恢复默认。', 'Click a field and press the new combination; Backspace clears to the default.')
+    set('kb-save', '保存', 'Save'); set('kb-reset', '恢复默认', 'Reset to Defaults')
+    set('create-profile', '新建', 'Create'); set('pty-start', '启动', 'Start'); set('pty-stop', '停止', 'Stop'); set('pty-clear', '清屏', 'Clear'); set('pty-send', '发送', 'Send')
+    set('check-update', '检查更新', 'Check for Updates'); set('download-update', '下载更新', 'Download Update'); set('install-update', '安装并重启', 'Install & Restart')
+    const ph = { 'new-profile': ['新 profile 名（小写字母/数字/-_）', 'New profile name (lowercase/digits/-_)'], 'pty-input': ['输入命令后回车（真 PTY）', 'Type a command and press Enter (real PTY)'] }
+    for (const id of Object.keys(ph)) { const e = $(id); if (e) e.placeholder = L(ph[id][0], ph[id][1]) }
+    renderNetwork(lanState, sysState)
+    if (uiLocale === 'en') $('lang-sel').value = 'en'
+  }
+  $('lang-sel').addEventListener('change', async () => { const next = await deck.setLocale($('lang-sel').value); applyLocale(next) })
+  deck?.locale?.().then((l) => { if (l) { $('lang-sel').value = l; applyLocale(l) } }).catch(() => {})
+  deck?.onLocale?.((l) => applyLocale(l))
+
+  // ── recovery assistant ───────────────────────────────────
+  async function fillRecovery() {
+    if (!deck) return
+    const L = (zh, en) => uiLocale === 'en' ? en : zh
+    const state = await deck.getState()
+    $('rec-status').textContent = L('宿主状态：', 'Host status: ') + state.status + (state.error ? ' — ' + state.error : '')
+    const list = $('rec-backups'); list.innerHTML = ''
+    const snaps = await deck.backups()
+    for (const b of snaps.slice(0, 8)) {
+      const li = document.createElement('li'); li.textContent = b.name + ' (' + b.files + ' files)'
+      const btn = document.createElement('button'); btn.className = 'b'; btn.textContent = L('恢复', 'Restore')
+      btn.addEventListener('click', async () => {
+        try { const safety = await deck.restoreBackup(b.path); $('rec-out').textContent = L('已恢复。恢复前安全快照：', 'Restored. Safety snapshot: ') + safety; fillRecovery() } catch (e) { $('rec-out').textContent = e.message }
+      })
+      li.append(btn); list.append(li)
+    }
+  }
+  $('rec-restart').addEventListener('click', async () => { await deck.restart(); $('rec-out').textContent = uiLocale === 'en' ? 'Host restart requested' : '已请求重启宿主'; fillRecovery() })
+  $('rec-safe').addEventListener('click', async () => { await deck.relaunchSafeMode(true) })
+  $('rec-export').addEventListener('click', async () => { const p = await deck.exportDiagnostics(); $('rec-out').textContent = p })
+  $('rec-backup').addEventListener('click', async () => { const p = await deck.backup(); $('rec-out').textContent = p; fillRecovery() })
+
+  // ── keybindings ──────────────────────────────────────────
+  let kbState = { actions: [], bindings: {} }
+  function renderKb() {
+    const box = $('kb-list'); box.innerHTML = ''
+    for (const a of kbState.actions) {
+      const row = document.createElement('div'); row.className = 'row'
+      const label = document.createElement('span'); label.style.minWidth = '170px'; label.textContent = uiLocale === 'en' ? a.en : a.zh
+      const input = document.createElement('input'); input.className = 'grow'; input.readOnly = true; input.value = kbState.bindings[a.id] || ''
+      input.addEventListener('keydown', (e) => {
+        e.preventDefault()
+        if (e.key === 'Backspace' || e.key === 'Delete') { input.value = ''; kbState.bindings[a.id] = ''; return }
+        if (['Control','Shift','Alt','Meta'].includes(e.key)) return
+        const parts = []
+        if (e.ctrlKey) parts.push('CommandOrControl')
+        if (e.shiftKey) parts.push('Shift')
+        if (e.altKey) parts.push('Alt')
+        if (e.metaKey) parts.push('Meta')
+        let key = e.key === ' ' ? 'Space' : e.key
+        if (key.length === 1) key = key.toUpperCase()
+        parts.push(key)
+        const combo = parts.join('+'); input.value = combo; kbState.bindings[a.id] = combo
+      })
+      row.append(label, input); box.append(row)
+    }
+  }
+  async function loadKb() { if (!deck) return; kbState = await deck.keybindings(); renderKb() }
+  $('kb-save').addEventListener('click', async () => { const r = await deck.setKeybindings({ ...kbState.bindings }); $('kb-out').textContent = r.ok ? (uiLocale === 'en' ? 'Saved' : '已保存') : r.error })
+  $('kb-reset').addEventListener('click', async () => { const defaults = {}; for (const a of kbState.actions) defaults[a.id] = a.default; const r = await deck.setKeybindings(defaults); $('kb-out').textContent = r.ok ? (uiLocale === 'en' ? 'Defaults restored' : '已恢复默认') : r.error; loadKb() })
+
+  // ── update progress ──────────────────────────────────────
+  function loadUpdateState() {
+    const L = (zh, en) => uiLocale === 'en' ? en : zh
+    $('update-out').textContent = L('点「检查更新」获取最新版本。', 'Press “Check for Updates” to fetch the latest version.')
+  }
+  deck?.onUpdateProgress?.((p) => {
+    if (p.phase === 'downloading') {
+      const pct = p.total ? Math.floor(p.received / p.total * 100) + '%' : (p.received / 1048576).toFixed(1) + ' MB'
+      $('update-out').textContent = (uiLocale === 'en' ? 'Downloading ' : '正在下载 ') + pct
+    }
+  })
 </script></body></html>

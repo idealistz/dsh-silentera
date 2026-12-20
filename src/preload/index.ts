@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { CapabilitySnapshot, CommandResult, DeckBridge, HostState, InstallResult, LanStatus, ProfilesSnapshot, UpdateStatus } from '../shared/ipc'
+import type { CapabilitySnapshot, CommandResult, DeckBridge, HostState, InstallResult, LanStatus, Locale, ProfilesSnapshot, UpdateProgress, UpdateStatus } from '../shared/ipc'
 
 const bridge: DeckBridge = {
   getState: () => ipcRenderer.invoke(IPC.getState) as Promise<HostState>,
@@ -41,6 +41,22 @@ const bridge: DeckBridge = {
   },
   downloadUpdate: (url: string, sha256?: string) => ipcRenderer.invoke(IPC.downloadUpdate, url, sha256) as Promise<{ ok: boolean; path: string | null; message: string }>,
   installUpdate: (path: string) => ipcRenderer.invoke(IPC.installUpdate, path) as Promise<{ launched: boolean; message: string }>,
+  exportDiagnostics: () => ipcRenderer.invoke(IPC.exportDiagnostics) as Promise<string>,
+  relaunchSafeMode: (next: boolean) => ipcRenderer.invoke(IPC.relaunchSafeMode, next) as Promise<void>,
+  onUpdateProgress: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, progress: UpdateProgress): void => listener(progress)
+    ipcRenderer.on(IPC.updateProgress, handler)
+    return () => { ipcRenderer.removeListener(IPC.updateProgress, handler) }
+  },
+  keybindings: () => ipcRenderer.invoke(IPC.keybindings) as Promise<{ actions: Array<{ id: string; zh: string; en: string; default: string }>; bindings: Record<string, string> }>,
+  setKeybindings: (bindings: Record<string, string>) => ipcRenderer.invoke(IPC.setKeybindings, bindings) as Promise<{ ok: boolean; error?: string }>,
+  locale: () => ipcRenderer.invoke(IPC.locale) as Promise<Locale>,
+  setLocale: (locale: Locale) => ipcRenderer.invoke(IPC.setLocale, locale) as Promise<Locale>,
+  onLocale: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, locale: Locale): void => listener(locale)
+    ipcRenderer.on(IPC.localeEvent, handler)
+    return () => { ipcRenderer.removeListener(IPC.localeEvent, handler) }
+  },
   runCommand: (command: string) => ipcRenderer.invoke(IPC.runCommand, command) as Promise<CommandResult>,
   ptyStart: () => ipcRenderer.invoke(IPC.ptyStart) as Promise<{ ok: boolean; message: string }>,
   ptyWrite: (data: string) => ipcRenderer.invoke(IPC.ptyWrite, data) as Promise<void>,

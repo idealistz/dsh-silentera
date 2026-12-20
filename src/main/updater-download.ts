@@ -20,7 +20,7 @@ const ATTEMPT_TIMEOUT_MS = 5 * 60 * 1000
 
 function sleep(ms: number): Promise<void> { return new Promise((done) => { setTimeout(done, ms) }) }
 
-export async function downloadUpdate(options: { dataRoot: string; url: string; sha256?: string }): Promise<DownloadResult> {
+export async function downloadUpdate(options: { dataRoot: string; url: string; sha256?: string; onProgress?: (received: number, total: number | null) => void }): Promise<DownloadResult> {
   const dir = join(options.dataRoot, 'updates')
   mkdirSync(dir, { recursive: true })
   const name = options.url.split('/').pop() ?? 'installer.bin'
@@ -39,8 +39,15 @@ export async function downloadUpdate(options: { dataRoot: string; url: string; s
       let append = offset > 0 && response.status === 206
       if (offset > 0 && response.status === 200) { rmSync(part, { force: true }); append = false }
       if (!append) appendFileSync(part, new Uint8Array(0)) // ensure the file exists
+      // Content-Range: bytes 100-999/1000 → total 1000; plain 200 carries Content-Length.
+      const range = response.headers.get('content-range')
+      const total = range !== null && range.includes('/') ? Number.parseInt(range.split('/').pop()!, 10) : (response.headers.get('content-length') !== null ? (append ? offset : 0) + Number.parseInt(response.headers.get('content-length')!, 10) : null)
+      let received = append ? offset : 0
+      options.onProgress?.(received, Number.isFinite(total) ? total : null)
       for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
         appendFileSync(part, chunk)
+        received += chunk.length
+        options.onProgress?.(received, Number.isFinite(total) ? total : null)
       }
       break
     } catch (error) {

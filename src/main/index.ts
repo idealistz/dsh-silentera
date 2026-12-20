@@ -1,5 +1,5 @@
-import { app, BrowserWindow, Notification, dialog, ipcMain, shell } from 'electron'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { app, BrowserWindow, Notification, dialog, ipcMain, session, shell } from 'electron'
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dumpConfig, listPresets, parseEntries, presetMembership, presetRows } from './capabilities'
@@ -24,10 +24,14 @@ import { checkForUpdate } from './updates'
 import { describePlugins } from './plugins'
 import { installApplicationMenu } from './menu'
 import { patchSettings, readSettings, writeSettings } from './settings'
-import { createTray, destroyTray, refreshTray } from './tray'
+import { createTray, destroyTray, refreshTray, setTrayTheme } from './tray'
 import { writeDiagnostics } from './diagnostics'
-import { probeSystemProxy, proxyEnv } from './system-proxy'
+import { mergeProxyEnv, probeSystemProxy, proxyEnv } from './system-proxy'
 import { attachRendererRecovery } from './renderer-recovery'
+import { resolveLocale, tr, type Locale } from './i18n'
+import { ACTIONS, actionFor, conflicts, normalizeBindings } from './keybindings'
+
+process.env['NODE_USE_ENV_PROXY'] ??= '1'
 import { attachStatePersistence } from './window-state'
 import { IPC } from '../shared/ipc'
 import type { CapabilitySnapshot, HostState, InstallResult, LanStatus, ProfilesSnapshot } from '../shared/ipc'
@@ -66,6 +70,10 @@ let lanExtraArgs: string[] = []
 let lanCertPath: string | null = null
 let currentProfile = initialSettings.profile ?? DEFAULT_PROFILE
 assertProfileName(currentProfile)
+let locale: Locale = resolveLocale(app.getLocale(), initialSettings.locale)
+let keybindings: Record<string, string> = normalizeBindings(initialSettings.keybindings)
+let hostRetries = 0
+let hostProxyEnv: Record<string, string> = proxyEnv(proxyProbe)
 let supervisor: HostSupervisor | null = null
 const pty = new PtySupervisor(resolveNode(), join(__dirname, '..', 'pty-host.js'))
 pty.onEvent((event) => {
@@ -124,7 +132,7 @@ function profileFromArgv(argv: string[]): string | null {
 }
 
 /** Ported from the shipped desktop's diagnostics export: one JSON file in the data root. */
-function exportDiagnostics(): void {
+function exportDiagnostics(): string {
   const state = supervisor?.getState() ?? null
   const path = writeDiagnostics(dataRoot, {
     version: app.getVersion(), platform: process.platform, arch: process.arch,
@@ -133,7 +141,8 @@ function exportDiagnostics(): void {
   })
   log('shell', 'diagnostics exported ' + path)
   void shell.showItemInFolder(path)
-  new Notification({ title: 'DSH SilentEra', body: '诊断信息已导出：' + path }).show()
+  new Notification({ title: 'DSH SilentEra', body: tr(locale, '诊断信息已导出：' + path, 'Diagnostics exported: ' + path) }).show()
+  return path
 }
 
 async function runTrayUpdateCheck(): Promise<void> {
@@ -149,10 +158,32 @@ async function runTrayUpdateCheck(): Promise<void> {
   }
 }
 
+function handleShortcut(event: { preventDefault(): void }, input: { key: string; control: boolean; shift: boolean; alt: boolean; meta: boolean }): void {
+  const action = actionFor(keybindings, input)
+  if (action === null) return
+  event.preventDefault()
+  if (action === 'settings') openControls('general')
+  else if (action === 'reload') { if (mainWindow !== null && !mainWindow.isDestroyed()) mainWindow.webContents.reload() }
+  else if (action === 'devtools') { mainWindow?.webContents.toggleDevTools() }
+  else if (action === 'terminal') openControls('terminal')
+  else if (action === 'console') openControls('general')
+}
+
 app.whenReady().then(async () => {
+  // Effective proxy: Chromium's resolveProxy covers PAC/WPAD; merge over the OS probe.
+  try {
+    const resolution = await session.defaultSession.resolveProxy('https://github.com').catch(() => '')
+    hostProxyEnv = mergeProxyEnv(proxyProbe, resolution)
+    log('proxy', `resolution="${resolution}" env=${Object.keys(hostProxyEnv).join(',')}`)
+    for (const name of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'no_proxy']) {
+      const value = hostProxyEnv[name]
+      if (value !== undefined) process.env[name] = value
+    }
+  } catch (error) { log('proxy', 'resolveProxy failed: ' + String((error as Error).message)) }
   await refreshLanArgs()
-  installApplicationMenu(() => { openControls('general') })
+  installApplicationMenu(() => { openControls('general') }, locale)
   mainWindow = createWindow()
+  mainWindow.webContents.on('before-input-event', (event, input) => { handleShortcut(event, input) })
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show()
     createTray({
@@ -164,7 +195,7 @@ app.whenReady().then(async () => {
       toggleSafeMode: () => { relaunchWithSafeMode(!safeMode) },
       switchProfile: (name) => { switchProfile(name) },
       openInBrowser: () => { const url = supervisor?.getState().url ?? null; if (url !== null) void shell.openExternal(url) },
-      openRecovery: () => { openControls('general') },
+      openRecovery: () => { void supervisor?.stop(); openControls('recovery') },
       checkUpdate: () => { void runTrayUpdateCheck() },
       restartHost: () => { startHost(currentProfile) },
       quit: () => { app.quit() },
@@ -175,22 +206,13 @@ app.whenReady().then(async () => {
       updateLabel: trayUpdateLabel,
       safeMode,
       hasBrowserUrl: Boolean(supervisor?.getState().url),
+      locale,
     }))
   })
-  mainWindow.webContents.on('before-input-event', (event, input) => {
-    if (input.control && !input.shift && !input.alt && input.key === ',') {
-      event.preventDefault(); openControls('general'); return
-    }
-    const lower = input.key.toLowerCase()
-    if (input.key === 'F5' || (input.control && !input.shift && !input.alt && lower === 'r')) {
-      event.preventDefault(); mainWindow?.webContents.reload(); return
-    }
-    if (input.control && input.shift && lower === 'i') {
-      event.preventDefault(); mainWindow?.webContents.toggleDevTools(); return
-    }
-  })
   registerIpc()
+  setTrayTheme(currentTheme())
   watchTheme((theme) => {
+    setTrayTheme(theme)
     for (const window of [mainWindow, controlsWindow]) {
       if (window === null || window.isDestroyed()) continue
       const chrome = windowChrome(theme)
@@ -215,11 +237,11 @@ app.on('before-quit', (event) => {
   if (hostAlive && mainWindow !== null && !mainWindow.isDestroyed() && !confirmedQuit) {
     const choice = dialog.showMessageBoxSync(mainWindow, {
       type: 'question',
-      buttons: ['退出', '取消'],
+      buttons: [tr(locale, '退出', 'Quit'), tr(locale, '取消', 'Cancel')],
       defaultId: 0,
       cancelId: 1,
-      message: '内核宿主仍在运行，确定退出？',
-      detail: '退出会先停止宿主（最多 5 秒）。',
+      message: tr(locale, '内核宿主仍在运行，确定退出？', 'The kernel host is still running. Quit anyway?'),
+      detail: tr(locale, '退出会先停止宿主（最多 5 秒）。', 'Quitting stops the host first (up to 5 seconds).'),
     })
     if (choice === 1) {
       event.preventDefault()
@@ -304,32 +326,64 @@ function relaunchWithSafeMode(next: boolean): void {
   app.quit()
 }
 
-/** ONE host at a time: switching profiles stops the previous host first. */
 function startHost(profile: string): HostState {
-  const profileDir = profileDirectory(dataRoot, profile)
+  // Safe mode boots a clean 'safe' profile: no user plugins, no shell patches.
+  const hostProfile = safeMode ? 'safe' : profile
+  const profileDir = profileDirectory(dataRoot, hostProfile)
   // Ship the shell's own plugin before the host composes the tree. A brand-new
   // profile has no manifest yet, so the kernel creates it on this boot and the
   // plugin is added on the ready edge followed by one more boot.
-  ensureShellPlugin({ profileDir, sourceDir: join(app.getAppPath(), 'plugins', 'dsh-silentera-shell') })
+  if (!safeMode) ensureShellPlugin({ profileDir, sourceDir: join(app.getAppPath(), 'plugins', 'dsh-silentera-shell') })
   const previous = supervisor
-  const next = new HostSupervisor({ dataRoot, profile, template: TEMPLATE, binPath, patchPaths: patchPaths(), extraArgs: lanExtraArgs, nodeExecPath: resolveNode(), extraEnv: proxyEnv(proxyProbe) })
+  const next = new HostSupervisor({ dataRoot, profile: hostProfile, template: TEMPLATE, binPath, patchPaths: patchPaths(), extraArgs: lanExtraArgs, nodeExecPath: resolveNode() })
   supervisor = next
   let pluginChecked = false
   let slowNotice: Notification | null = null
-  const slowTimer = setTimeout(() => {
+  let failureHandled = false
+  let slowTimer: NodeJS.Timeout | null = null
+  let startupTimer: NodeJS.Timeout | null = null
+  const clearTimers = (): void => {
+    if (slowTimer !== null) { clearTimeout(slowTimer); slowTimer = null }
+    if (startupTimer !== null) { clearTimeout(startupTimer); startupTimer = null }
+  }
+  const handleFailure = (detail: string): void => {
+    if (failureHandled || quitting) return
+    failureHandled = true
+    clearTimers()
+    log('host', 'failure: ' + detail)
+    if (safeMode) {
+      new Notification({ title: 'DSH SilentEra', body: tr(locale, '安全模式下内核仍启动失败：' + detail, 'The kernel still failed in safe mode: ' + detail) }).show()
+      return
+    }
+    if (hostRetries < 1) {
+      hostRetries += 1
+      log('host', 'auto retry #' + hostRetries + ' in 1s')
+      setTimeout(() => { if (!quitting) startHost(profile) }, 1000)
+      return
+    }
+    new Notification({ title: 'DSH SilentEra', body: tr(locale, '内核宿主多次启动失败，自动进入安全模式：' + detail, 'The kernel failed repeatedly; entering safe mode: ' + detail) }).show()
+    setTimeout(() => { if (!quitting) relaunchWithSafeMode(true) }, 1500)
+  }
+  slowTimer = setTimeout(() => {
     if (next.getState().status !== 'starting' || slowNotice !== null) return
-    slowNotice = new Notification({ title: 'DSH SilentEra', body: '内核启动已超过 1 分钟，仍在启动（点此查看）。' })
+    slowNotice = new Notification({ title: 'DSH SilentEra', body: tr(locale, '内核启动已超过 1 分钟，仍在启动（点此查看）。', 'The kernel has been starting for over a minute (click to view).') })
     slowNotice.on('click', () => { if (mainWindow !== null) { mainWindow.show(); mainWindow.focus() } })
     slowNotice.show()
   }, 60000)
+  startupTimer = setTimeout(() => {
+    if (next.getState().status !== 'starting') return
+    log('host', 'startup timeout after 90s; stopping host')
+    void next.stop().finally(() => { handleFailure('startup timeout (90s)') })
+  }, 90000)
   next.onState((state) => {
     if (state.status !== 'starting' && slowNotice !== null) { slowNotice.close(); slowNotice = null }
-    if (state.status !== 'starting') clearTimeout(slowTimer)
+    if (state.status !== 'starting' && slowTimer !== null) { clearTimeout(slowTimer); slowTimer = null }
+    if (state.status === 'ready') { clearTimers(); hostRetries = 0 }
     refreshTray()
     if (mainWindow === null || mainWindow.isDestroyed()) return
     mainWindow.webContents.send(IPC.stateEvent, state)
     if (state.status === 'ready' && state.url !== null) void loadHostUi(mainWindow, state.url)
-    if (state.status === 'ready' && !pluginChecked) {
+    if (state.status === 'ready' && !pluginChecked && !safeMode) {
       pluginChecked = true
       const added = ensureShellPlugin({ profileDir, sourceDir: join(app.getAppPath(), 'plugins', 'dsh-silentera-shell') })
       if (added) {
@@ -337,9 +391,7 @@ function startHost(profile: string): HostState {
         startHost(profile)
       }
     }
-    if (state.status === 'failed') {
-      new Notification({ title: 'DSH SilentEra', body: '内核宿主启动失败：' + (state.error ?? 'unknown') }).show()
-    }
+    if (state.status === 'failed') handleFailure(state.error ?? 'unknown')
   })
   const started = next.start()
   if (previous !== null) void previous.stop()
@@ -357,6 +409,7 @@ function createWindow(): BrowserWindow {
     show: false,
     title: 'DSH SilentEra',
     backgroundColor: chrome.backgroundColor,
+    ...(process.platform !== 'darwin' ? { icon: join(__dirname, '..', 'renderer', 'vendor', 'icon.png') } : {}),
     // Ported from main.js:9176: a hidden title bar with the native overlay keeps
     // the OS window controls while letting our own header own the strip below them.
     ...(process.platform === 'win32'
@@ -389,11 +442,11 @@ function createWindow(): BrowserWindow {
       if (window.isDestroyed()) return
       const choice = dialog.showMessageBoxSync(window, {
         type: 'error',
-        buttons: ['重试', '打开控制台', '忽略'],
+        buttons: [tr(locale, '重试', 'Retry'), tr(locale, '打开控制台', 'Open Console'), tr(locale, '忽略', 'Ignore')],
         defaultId: 0,
         cancelId: 2,
-        message: '界面渲染失败',
-        detail: detail + '（已自动重试 3 次）',
+        message: tr(locale, '界面渲染失败', 'Renderer failed'),
+        detail: detail + tr(locale, '（已自动重试 3 次）', ' (auto-retried 3 times)'),
       })
       if (choice === 0) { const state = supervisor?.getState(); if (state?.status === 'ready' && state.url) void window.loadURL(state.url); else window.webContents.reload() }
       else if (choice === 1) openControls('general')
@@ -419,12 +472,12 @@ function assertTrusted(event: Electron.IpcMainInvokeEvent): void {
 }
 
 /** Native shell control window: the shipped desktop's controls window pattern. */
-function openControls(page: 'general' | 'terminal' | 'profiles' = 'general'): void {
+function openControls(page: 'general' | 'terminal' | 'profiles' | 'recovery' | 'update' | 'network' = 'general'): void {
   const file = join(__dirname, '..', 'renderer', 'controls.html')
   if (controlsWindow !== null && !controlsWindow.isDestroyed()) {
     controlsWindow.show()
     controlsWindow.focus()
-    void controlsWindow.loadFile(file, { query: { page } })
+    void controlsWindow.loadFile(file, { query: { page, locale } })
     return
   }
   const theme = currentTheme()
@@ -437,6 +490,7 @@ function openControls(page: 'general' | 'terminal' | 'profiles' = 'general'): vo
     show: false,
     title: 'DSH SilentEra',
     backgroundColor: chrome.backgroundColor,
+    ...(process.platform !== 'darwin' ? { icon: join(__dirname, '..', 'renderer', 'vendor', 'icon.png') } : {}),
     ...(process.platform === 'win32'
       ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { height: 40, color: chrome.captionColor, symbolColor: chrome.symbolColor } }
       : process.platform === 'darwin'
@@ -445,13 +499,14 @@ function openControls(page: 'general' | 'terminal' | 'profiles' = 'general'): vo
     webPreferences: { preload: join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   })
   controlsWindow = window
+  window.webContents.on('before-input-event', (event, input) => { handleShortcut(event, input) })
   const saved = readSettings(dataRoot).controlsWindow
   if (saved?.bounds != null) window.setBounds(saved.bounds)
   if (saved?.maximized === true) window.maximize()
   attachStatePersistence(window, (state) => { patchSettings(dataRoot, { controlsWindow: state }) })
   window.once('ready-to-show', () => { window.show() })
   window.on('closed', () => { if (controlsWindow === window) controlsWindow = null })
-  void window.loadFile(file, { query: { page } })
+  void window.loadFile(file, { query: { page, locale } })
 }
 
 function profilesSnapshot(): ProfilesSnapshot {
@@ -592,13 +647,29 @@ function registerIpc(): void {
   ipcMain.handle(IPC.chooseDataDir, async (event): Promise<string | null> => {
     assertTrusted(event)
     const picked = await dialog.showOpenDialog({
-      title: '选择数据目录（重启后生效）',
+      title: tr(locale, '选择数据目录（迁移后重启生效）', 'Choose data directory (migrates, then restarts)'),
       properties: ['openDirectory', 'createDirectory'],
       defaultPath: dataRoot,
     })
     if (picked.canceled || picked.filePaths.length === 0) return null
     const target = picked.filePaths[0] ?? null
     if (target === null) return null
+    if (target === dataRoot) return null
+    // Migrate the authored data root (profiles without node_modules, backups excluded).
+    try {
+      cpSync(dataRoot, target, {
+        recursive: true,
+        filter: (source) => {
+          const p = source.replace(/\\/gu, '/')
+          if (/(^|\/)(node_modules|logs|updates|tmp|diagnostics|backups)(\/|$)/u.test(p)) return false
+          return true
+        },
+      })
+      log('shell', 'data migrated ' + dataRoot + ' -> ' + target)
+    } catch (error) {
+      log('shell', 'data migration failed: ' + String((error as Error).message))
+      throw error
+    }
     writePointer(target)
     log('shell', 'data directory chosen ' + target + ' (restarting)')
     app.relaunch()
@@ -612,7 +683,27 @@ function registerIpc(): void {
   ipcMain.handle(IPC.downloadUpdate, async (event, url: unknown, sha256: unknown) => {
     assertTrusted(event)
     if (typeof url !== 'string' || !/^https?:\/\//u.test(url)) throw new Error('invalid update url')
-    const result = await downloadUpdate({ dataRoot, url, ...(typeof sha256 === 'string' ? { sha256 } : {}) })
+    let lastPct = -1
+    const result = await downloadUpdate({
+      dataRoot, url, ...(typeof sha256 === 'string' ? { sha256 } : {}),
+      onProgress: (received, total) => {
+        const pct = total !== null && total > 0 ? Math.floor((received / total) * 100) : -1
+        if (pct === lastPct) return
+        lastPct = pct
+        trayUpdateLabel = pct >= 0 ? tr(locale, `正在下载 ${pct}%`, `Downloading ${pct}%`) : tr(locale, '正在下载…', 'Downloading…')
+        refreshTray()
+        for (const window of [mainWindow, controlsWindow]) {
+          if (window === null || window.isDestroyed()) continue
+          window.webContents.send(IPC.updateProgress, { received, total, phase: 'downloading' })
+        }
+      },
+    })
+    trayUpdateLabel = result.ok ? tr(locale, '下载完成，可安装', 'Downloaded — install ready') : tr(locale, '下载失败', 'Download failed')
+    refreshTray()
+    for (const window of [mainWindow, controlsWindow]) {
+      if (window === null || window.isDestroyed()) continue
+      window.webContents.send(IPC.updateProgress, { received: 0, total: null, phase: result.ok ? 'done' : 'error' })
+    }
     return result
   })
   ipcMain.handle(IPC.installUpdate, (event, path: unknown) => {
@@ -625,6 +716,44 @@ function registerIpc(): void {
       setTimeout(() => { app.quit() }, 600)
     }
     return result
+  })
+  ipcMain.handle(IPC.exportDiagnostics, (event): string => {
+    assertTrusted(event)
+    return exportDiagnostics()
+  })
+  ipcMain.handle(IPC.relaunchSafeMode, (event, next: unknown): void => {
+    assertTrusted(event)
+    if (typeof next === 'boolean') relaunchWithSafeMode(next)
+  })
+  ipcMain.handle(IPC.keybindings, (event) => {
+    assertTrusted(event)
+    return { actions: ACTIONS, bindings: keybindings }
+  })
+  ipcMain.handle(IPC.setKeybindings, (event, input: unknown) => {
+    assertTrusted(event)
+    if (input === null || typeof input !== 'object') return { ok: false, error: 'invalid keybindings' }
+    const next = normalizeBindings(input as Record<string, string>)
+    const conflict = conflicts(next)
+    if (conflict !== null) return { ok: false, error: conflict }
+    keybindings = next
+    patchSettings(dataRoot, { keybindings: next })
+    return { ok: true }
+  })
+  ipcMain.handle(IPC.locale, (event): Locale => {
+    assertTrusted(event)
+    return locale
+  })
+  ipcMain.handle(IPC.setLocale, (event, input: unknown): Locale => {
+    assertTrusted(event)
+    if (input !== 'zh' && input !== 'en') throw new Error('invalid locale')
+    locale = input
+    patchSettings(dataRoot, { locale: input })
+    refreshTray()
+    for (const window of [mainWindow, controlsWindow]) {
+      if (window === null || window.isDestroyed()) continue
+      window.webContents.send(IPC.localeEvent, locale)
+    }
+    return locale
   })
   ipcMain.handle(IPC.systemPrefs, (event) => {
     assertTrusted(event)

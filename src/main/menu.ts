@@ -5,13 +5,14 @@ import { Menu, app, type MenuItemConstructorOptions } from 'electron'
  * and Windows keeps none because the window carries a hidden title bar overlay.
  * Linux keeps a minimal menu so Settings stays reachable without a tray.
  */
-export function installApplicationMenu(openSettings: () => void): void {
+export function installApplicationMenu(openSettings: () => void, locale: 'zh' | 'en' = 'zh'): void {
   if (process.platform === 'win32') {
     Menu.setApplicationMenu(null)
     return
   }
+  const en = locale === 'en'
   const settingsItem: MenuItemConstructorOptions = {
-    label: '设置…',
+    label: en ? 'Settings…' : '设置…',
     accelerator: process.platform === 'darwin' ? 'Command+,' : 'Ctrl+,',
     click: () => { openSettings() },
   }
