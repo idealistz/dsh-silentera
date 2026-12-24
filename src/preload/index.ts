@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { CapabilitySnapshot, CommandResult, DeckBridge, HostState, InstallResult, LanStatus, Locale, ProfilesSnapshot, UpdateProgress, UpdateStatus } from '../shared/ipc'
+import type { CapabilitySnapshot, CommandResult, DeckBridge, HostState, InstallResult, LanStatus, Locale, ProfilesSnapshot, RecoveryCheck, UpdateProgress, UpdateStatus } from '../shared/ipc'
 
 const bridge: DeckBridge = {
   getState: () => ipcRenderer.invoke(IPC.getState) as Promise<HostState>,
@@ -50,6 +50,8 @@ const bridge: DeckBridge = {
   },
   keybindings: () => ipcRenderer.invoke(IPC.keybindings) as Promise<{ actions: Array<{ id: string; zh: string; en: string; default: string }>; bindings: Record<string, string> }>,
   setKeybindings: (bindings: Record<string, string>) => ipcRenderer.invoke(IPC.setKeybindings, bindings) as Promise<{ ok: boolean; error?: string }>,
+  recoveryCheck: () => ipcRenderer.invoke(IPC.recoveryCheck) as Promise<RecoveryCheck[]>,
+  repairProfile: () => ipcRenderer.invoke(IPC.repairProfile) as Promise<string>,
   locale: () => ipcRenderer.invoke(IPC.locale) as Promise<Locale>,
   setLocale: (locale: Locale) => ipcRenderer.invoke(IPC.setLocale, locale) as Promise<Locale>,
   onLocale: (listener) => {

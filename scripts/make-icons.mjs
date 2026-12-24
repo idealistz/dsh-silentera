@@ -12,6 +12,7 @@ for (const size of sizes) {
 }
 writeFileSync(join(root, 'build/icon.png'), await sharp(svg, { density: 400 }).resize(512, 512).png().toBuffer())
 writeFileSync(join(root, 'src/renderer/vendor/icon.png'), await sharp(svg, { density: 400 }).resize(512, 512).png().toBuffer())
+writeFileSync(join(root, 'src/renderer/vendor/icon-dark.png'), await sharp(join(root, 'src/renderer/vendor/logo-dark.svg'), { density: 400 }).resize(512, 512).png().toBuffer())
 // ICO container with embedded PNGs (valid since Vista)
 const icoHeader = Buffer.alloc(6); icoHeader.writeUInt16LE(0, 0); icoHeader.writeUInt16LE(1, 2); icoHeader.writeUInt16LE(sizes.length, 4)
 const entries = []; const blobs = []; let offset = 6 + sizes.length * 16

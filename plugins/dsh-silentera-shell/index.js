@@ -15,6 +15,7 @@ export const name = 'silentera-shell'
 export const inject = ['webServer', 'tools']
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
+const activity = { turns: 0, lastTurnAt: null, sessionId: null }
 const AUTHORED = ['package.json', 'cordis.patch.yml', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
 const TOP_LEVEL = ['deck.patch.yml', 'deck.capabilities.yml', 'deck.capability-state.json', 'settings.json']
 
@@ -218,6 +219,20 @@ function sendJson(res, body, status = 200) {
 }
 
 export function apply(ctx) {
+  // 用户回合完成计数：订阅内核的 session/event（turn/end），供壳弹出系统通知。
+  try {
+    ctx.on('session/event', (session, event) => {
+      try {
+        if (event && event.type === 'turn/end') {
+          activity.turns += 1
+          activity.lastTurnAt = new Date().toISOString()
+          activity.sessionId = session && session.id !== undefined ? String(session.id) : null
+        }
+      } catch {}
+    })
+  } catch (error) {
+    console.warn('[silentera-shell] session/event hook skipped:', String(error?.message ?? error))
+  }
   const registerResource = (path, body) => ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path, auth: 'anonymous',
     resource: async () => {
@@ -238,6 +253,7 @@ export function apply(ctx) {
   }))
 
   registerResource('/api/silentera/status', () => ({ ok: true, product: 'DSH SilentEra', pid: process.pid, dataRoot: dataRoot(), profile: currentProfile(), uptimeSeconds: Math.round(process.uptime()), at: new Date().toISOString() }))
+  registerResource('/api/silentera/activity', () => ({ ok: true, ...activity }))
   registerResource('/api/silentera/profiles', () => ({ ok: true, profiles: listProfiles(), current: currentProfile() }))
   registerResource('/api/silentera/backups', () => ({ ok: true, backups: listBackups() }))
   registerResource('/api/silentera/layers', () => ({ ok: true, userLayer: existsSync(join(dataRoot(), 'deck.patch.yml')) ? readFileSync(join(dataRoot(), 'deck.patch.yml'), 'utf8') : null }))

@@ -71,3 +71,4 @@ out/
 .wmi-out.txt
 .pnpm-store/
 .tools/
+.electron-safe/

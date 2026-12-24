@@ -44,6 +44,8 @@ export const IPC = {
   locale: 'deck:locale',
   setLocale: 'deck:set-locale',
   localeEvent: 'deck:locale-changed',
+  recoveryCheck: 'deck:recovery-check',
+  repairProfile: 'deck:repair-profile',
 } as const
 
 export type HostStatus = 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -178,6 +180,16 @@ export interface DeckBridge {
   locale(): Promise<Locale>
   setLocale(locale: Locale): Promise<Locale>
   onLocale(listener: (locale: Locale) => void): () => void
+  recoveryCheck(): Promise<RecoveryCheck[]>
+  repairProfile(): Promise<string>
+}
+
+export interface RecoveryCheck {
+  id: string
+  level: 'ok' | 'warn' | 'fail'
+  zh: string
+  en: string
+  detail: string
 }
 
 export type Locale = 'zh' | 'en'

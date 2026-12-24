@@ -87,7 +87,7 @@ jobs:
         run: npx electron-builder --config electron-builder.yml --win nsis portable --publish never
       - name: Build Linux AppImage
         if: matrix.platform == 'linux'
-        run: npx electron-builder --config electron-builder.yml --linux AppImage --publish never
+        run: npx electron-builder --config electron-builder.yml --linux AppImage deb tar.gz --publish never
       - name: Collect artifacts
         shell: bash
         run: |

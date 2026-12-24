@@ -57,7 +57,7 @@
   <section id="page-terminal" class="hidden"><h1>终端</h1><div class="row"><button class="b" id="pty-start">启动</button><button class="b" id="pty-stop">停止</button><button class="b" id="pty-clear">清屏</button></div><div id="term"></div><div class="row"><input id="pty-input" class="grow" placeholder="输入命令后回车（真 PTY）" /><button class="b" id="pty-send">发送</button></div></section>
   <section id="page-update" class="hidden"><h1>更新</h1><div class="row"><button class="b" id="check-update">检查更新</button><button class="b hidden" id="download-update">下载更新</button><button class="b hidden" id="install-update">安装并重启</button></div><pre id="update-out"></pre></section>
   <section id="page-network" class="hidden"><h1>网络与启动</h1><div class="row"><button class="b" id="lan-toggle">局域网访问</button><button class="b" id="autostart-toggle">开机自启</button></div><pre id="lan-urls"></pre></section>
-  <section id="page-recovery" class="hidden"><h1 id="h-recovery">恢复助手</h1><div class="hint" id="rec-status">读取中…</div><div class="row"><button class="b" id="rec-restart">重新启动宿主</button><button class="b" id="rec-safe">进入安全模式并重启</button><button class="b" id="rec-export">导出诊断信息</button><button class="b" id="rec-backup">创建安全快照</button></div><ul class="list" id="rec-backups"></ul><pre id="rec-out"></pre></section>
+  <section id="page-recovery" class="hidden"><h1 id="h-recovery">恢复助手</h1><div class="hint" id="rec-status">读取中…</div><div class="row"><button class="b" id="rec-restart">重新启动宿主</button><button class="b" id="rec-safe">进入安全模式并重启</button><button class="b" id="rec-export">导出诊断信息</button><button class="b" id="rec-backup">创建安全快照</button><button class="b" id="rec-check">检查问题</button><button class="b" id="rec-repair">修复（恢复最新快照）</button></div><ul class="list" id="rec-checks"></ul><ul class="list" id="rec-backups"></ul><pre id="rec-out"></pre></section>
   <section id="page-shortcuts" class="hidden"><h1 id="h-shortcuts">快捷键</h1><div class="hint" id="kb-hint">点击输入框后按下新的组合键即可改绑；留空恢复默认。</div><div id="kb-list"></div><div class="row"><button class="b" id="kb-save">保存</button><button class="b" id="kb-reset">恢复默认</button></div><pre id="kb-out"></pre></section>
 </div></main>
 <script src="vendor/xterm.js"></script>
@@ -169,7 +169,7 @@
     for (const b of document.querySelectorAll('nav button')) { const t = navLabels[b.dataset.page]; if (t) b.textContent = L(t[0], t[1]) }
     const set = (id, zh, en) => { const e = $(id); if (e) e.textContent = L(zh, en) }
     set('h-recovery', '恢复助手', 'Recovery Assistant'); set('h-shortcuts', '快捷键', 'Shortcuts')
-    set('rec-restart', '重新启动宿主', 'Restart Host'); set('rec-safe', '进入安全模式并重启', 'Enter Safe Mode & Restart'); set('rec-export', '导出诊断信息', 'Export Diagnostics'); set('rec-backup', '创建安全快照', 'Create Snapshot')
+    set('rec-restart', '重新启动宿主', 'Restart Host'); set('rec-safe', '进入安全模式并重启', 'Enter Safe Mode & Restart'); set('rec-export', '导出诊断信息', 'Export Diagnostics'); set('rec-backup', '创建安全快照', 'Create Snapshot'); set('rec-check', '检查问题', 'Run Checks'); set('rec-repair', '修复（恢复最新快照）', 'Repair (restore latest snapshot)')
     set('kb-hint', '点击输入框后按下新的组合键即可改绑；Backspace 清空恢复默认。', 'Click a field and press the new combination; Backspace clears to the default.')
     set('kb-save', '保存', 'Save'); set('kb-reset', '恢复默认', 'Reset to Defaults')
     set('create-profile', '新建', 'Create'); set('pty-start', '启动', 'Start'); set('pty-stop', '停止', 'Stop'); set('pty-clear', '清屏', 'Clear'); set('pty-send', '发送', 'Send')
@@ -190,6 +190,16 @@
     const state = await deck.getState()
     $('rec-status').textContent = L('宿主状态：', 'Host status: ') + state.status + (state.error ? ' — ' + state.error : '')
     const list = $('rec-backups'); list.innerHTML = ''
+    const checksEl = $('rec-checks'); checksEl.innerHTML = ''
+    if (deck.recoveryCheck) {
+      const checks = await deck.recoveryCheck()
+      for (const c of checks) {
+        const li = document.createElement('li')
+        li.textContent = (c.level === 'ok' ? '✓ ' : c.level === 'warn' ? '! ' : '✗ ') + L(c.zh, c.en) + (c.detail ? ' — ' + c.detail : '')
+        if (c.level === 'fail') li.style.color = 'var(--dsw-alias-brand-primary)'
+        checksEl.append(li)
+      }
+    }
     const snaps = await deck.backups()
     for (const b of snaps.slice(0, 8)) {
       const li = document.createElement('li'); li.textContent = b.name + ' (' + b.files + ' files)'
@@ -204,6 +214,8 @@
   $('rec-safe').addEventListener('click', async () => { await deck.relaunchSafeMode(true) })
   $('rec-export').addEventListener('click', async () => { const p = await deck.exportDiagnostics(); $('rec-out').textContent = p })
   $('rec-backup').addEventListener('click', async () => { const p = await deck.backup(); $('rec-out').textContent = p; fillRecovery() })
+  $('rec-check').addEventListener('click', async () => { await fillRecovery() })
+  $('rec-repair').addEventListener('click', async () => { try { const safety = await deck.repairProfile(); $('rec-out').textContent = (uiLocale === 'en' ? 'Repaired. Safety snapshot: ' : '已修复。恢复前安全快照：') + safety; fillRecovery() } catch (e) { $('rec-out').textContent = e.message } })
 
   // ── keybindings ──────────────────────────────────────────
   let kbState = { actions: [], bindings: {} }
@@ -213,6 +225,8 @@
       const row = document.createElement('div'); row.className = 'row'
       const label = document.createElement('span'); label.style.minWidth = '170px'; label.textContent = uiLocale === 'en' ? a.en : a.zh
       const input = document.createElement('input'); input.className = 'grow'; input.readOnly = true; input.value = kbState.bindings[a.id] || ''
+      input.addEventListener('focus', () => { input.placeholder = uiLocale === 'en' ? 'Press the new keys…' : '按下新的组合键…' })
+      input.addEventListener('blur', () => { input.placeholder = '' })
       input.addEventListener('keydown', (e) => {
         e.preventDefault()
         if (e.key === 'Backspace' || e.key === 'Delete') { input.value = ''; kbState.bindings[a.id] = ''; return }
@@ -226,6 +240,8 @@
         if (key.length === 1) key = key.toUpperCase()
         parts.push(key)
         const combo = parts.join('+'); input.value = combo; kbState.bindings[a.id] = combo
+        const owners = Object.entries(kbState.bindings).filter(([id2, c2]) => id2 !== a.id && c2 && c2.toLowerCase() === combo.toLowerCase()).map(([id2]) => id2)
+        $('kb-out').textContent = owners.length > 0 ? (uiLocale === 'en' ? 'Conflict with: ' + owners.join(', ') : '与这些动作冲突：' + owners.join(', ')) : ''
       })
       row.append(label, input); box.append(row)
     }

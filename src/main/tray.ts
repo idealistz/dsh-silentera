@@ -13,6 +13,7 @@ export interface TrayState {
   safeMode: boolean
   hasBrowserUrl: boolean
   locale: 'zh' | 'en'
+  bindings: Record<string, string>
 }
 
 export interface TrayActions {
@@ -56,10 +57,10 @@ function buildMenu(s: TrayState): Menu {
   const L = (zh: string, en: string): string => (s.locale === 'en' ? en : zh)
   const template: MenuItemConstructorOptions[] = [
     { label: L('打开 DSH SilentEra', 'Open DSH SilentEra'), click: () => a.show() },
-    { label: L('热重载', 'Hot Reload'), enabled: s.hostStatus === 'ready', click: () => a.reload() },
+    { label: L('热重载', 'Hot Reload'), accelerator: s.bindings.reload || undefined, enabled: s.hostStatus === 'ready', click: () => a.reload() },
     { label: L('退出并重启', 'Quit and Restart'), click: () => a.restartApp() },
     { type: 'separator' },
-    { label: L('打开 DSH 终端', 'Open DSH Terminal'), click: () => a.openControls('terminal') },
+    { label: L('打开 DSH 终端', 'Open DSH Terminal'), accelerator: s.bindings.terminal || undefined, click: () => a.openControls('terminal') },
     { label: L('导出诊断信息…', 'Export Diagnostics…'), click: () => a.exportDiagnostics() },
     { label: s.safeMode ? L('退出安全模式并重启…', 'Exit Safe Mode and Restart…') : L('进入安全模式…', 'Enter Safe Mode…'), click: () => a.toggleSafeMode() },
     { type: 'separator' },
@@ -78,7 +79,7 @@ function buildMenu(s: TrayState): Menu {
       ],
     },
     { type: 'separator' },
-    { label: L('设置…', 'Settings…'), accelerator: 'CmdOrCtrl+,', click: () => a.openControls('general') },
+    { label: L('设置…', 'Settings…'), accelerator: s.bindings.settings || 'CmdOrCtrl+,', click: () => a.openControls('general') },
     { label: s.updateLabel ?? L('检查更新', 'Check for Updates'), click: () => a.checkUpdate() },
     ...(s.hasBrowserUrl ? [{ label: L('在浏览器中打开', 'Open in Browser'), click: () => a.openInBrowser() } as MenuItemConstructorOptions] : []),
     { label: L('恢复助手…', 'Recovery Assistant…'), click: () => a.openRecovery() },

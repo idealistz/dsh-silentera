@@ -1,5 +1,6 @@
 import { app, BrowserWindow, Notification, dialog, ipcMain, session, shell } from 'electron'
-import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dumpConfig, listPresets, parseEntries, presetMembership, presetRows } from './capabilities'
@@ -11,7 +12,7 @@ import { HostSupervisor } from './host-supervisor'
 import { log, openLogger } from './logger'
 import { assertProfileName, cloneProfile, createProfile, deleteProfile, ensureShellPatch, listProfiles, profileDirectory } from './profiles'
 import { ensureShellPlugin } from './shell-plugin'
-import { backupData, listBackups, restoreBackup } from './backup'
+import { backupData, listBackups, pruneBackups, restoreBackup } from './backup'
 import { exportCapabilities } from './export'
 import { installBundle } from './install-transaction'
 import { ensureCertificate, lanArgs, localAddresses } from './lan'
@@ -29,6 +30,7 @@ import { writeDiagnostics } from './diagnostics'
 import { mergeProxyEnv, probeSystemProxy, proxyEnv } from './system-proxy'
 import { attachRendererRecovery } from './renderer-recovery'
 import { resolveLocale, tr, type Locale } from './i18n'
+import { runRecoveryChecks } from './recovery-check'
 import { ACTIONS, actionFor, conflicts, normalizeBindings } from './keybindings'
 
 process.env['NODE_USE_ENV_PROXY'] ??= '1'
@@ -50,7 +52,8 @@ const proxyProbe = probeSystemProxy()
 // Keep Chromium's own state inside OUR data root. The default AppData path is
 // shared with any other Electron build of this app and produces
 // "Lock file can not be created: 拒绝访问" when a leftover instance owns it.
-const electronData = safeMode ? join(tmpdir(), 'dsh-silentera-safe') : resolveElectronDataDir()
+const electronData = safeMode ? resolveSafeElectronDataDir() : resolveElectronDataDir()
+if (safeMode) mkdirSync(electronData, { recursive: true })
 app.setPath('userData', electronData)
 
 if (!app.requestSingleInstanceLock()) {
@@ -74,6 +77,44 @@ let locale: Locale = resolveLocale(app.getLocale(), initialSettings.locale)
 let keybindings: Record<string, string> = normalizeBindings(initialSettings.keybindings)
 let hostRetries = 0
 let hostProxyEnv: Record<string, string> = proxyEnv(proxyProbe)
+let activityTimer: NodeJS.Timeout | null = null
+let lastTurnCount = 0
+
+function stopActivityPolling(): void {
+  if (activityTimer !== null) { clearInterval(activityTimer); activityTimer = null }
+}
+
+/** Poll the shell plugin's turn counter; notify when a turn ends while the window is unfocused. */
+function startActivityPolling(hostUrl: string): void {
+  stopActivityPolling()
+  let origin = ''
+  try { origin = new URL(hostUrl).origin } catch { return }
+  activityTimer = setInterval(() => {
+    const request = http.get(origin + '/api/silentera/activity', { timeout: 4000 }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); return }
+      let body = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => { body += chunk })
+      res.on('end', () => {
+        try {
+          const parsed = JSON.parse(body) as { turns?: number }
+          const turns = typeof parsed.turns === 'number' ? parsed.turns : 0
+          if (turns < lastTurnCount) lastTurnCount = turns
+          else if (turns > lastTurnCount) {
+            lastTurnCount = turns
+            if (mainWindow !== null && !mainWindow.isDestroyed() && !mainWindow.isFocused()) {
+              const notice = new Notification({ title: 'DSH SilentEra', body: tr(locale, '本轮对话已完成。', 'The turn has finished.') })
+              notice.on('click', () => { mainWindow?.show(); mainWindow?.focus() })
+              notice.show()
+            }
+          }
+        } catch {}
+      })
+    })
+    request.on('timeout', () => { request.destroy() })
+    request.on('error', () => {})
+  }, 5000)
+}
 let supervisor: HostSupervisor | null = null
 const pty = new PtySupervisor(resolveNode(), join(__dirname, '..', 'pty-host.js'))
 pty.onEvent((event) => {
@@ -207,6 +248,7 @@ app.whenReady().then(async () => {
       safeMode,
       hasBrowserUrl: Boolean(supervisor?.getState().url),
       locale,
+      bindings: keybindings,
     }))
   })
   registerIpc()
@@ -217,6 +259,7 @@ app.whenReady().then(async () => {
       if (window === null || window.isDestroyed()) continue
       const chrome = windowChrome(theme)
       window.setBackgroundColor(chrome.backgroundColor)
+      if (process.platform !== 'darwin') { try { window.setIcon(windowIcon(theme)) } catch {} }
       if (process.platform === 'win32') {
         try { window.setTitleBarOverlay({ height: 40, color: chrome.captionColor, symbolColor: chrome.symbolColor }) } catch {}
       }
@@ -338,6 +381,7 @@ function startHost(profile: string): HostState {
   const next = new HostSupervisor({ dataRoot, profile: hostProfile, template: TEMPLATE, binPath, patchPaths: patchPaths(), extraArgs: lanExtraArgs, nodeExecPath: resolveNode() })
   supervisor = next
   let pluginChecked = false
+  let checkpointTaken = false
   let slowNotice: Notification | null = null
   let failureHandled = false
   let slowTimer: NodeJS.Timeout | null = null
@@ -350,6 +394,7 @@ function startHost(profile: string): HostState {
     if (failureHandled || quitting) return
     failureHandled = true
     clearTimers()
+    stopActivityPolling()
     log('host', 'failure: ' + detail)
     if (safeMode) {
       new Notification({ title: 'DSH SilentEra', body: tr(locale, '安全模式下内核仍启动失败：' + detail, 'The kernel still failed in safe mode: ' + detail) }).show()
@@ -372,13 +417,18 @@ function startHost(profile: string): HostState {
   }, 60000)
   startupTimer = setTimeout(() => {
     if (next.getState().status !== 'starting') return
-    log('host', 'startup timeout after 90s; stopping host')
-    void next.stop().finally(() => { handleFailure('startup timeout (90s)') })
-  }, 90000)
+    log('host', 'startup timeout after 180s; stopping host')
+    void next.stop().finally(() => { handleFailure('startup timeout (180s)') })
+  }, 180000)
   next.onState((state) => {
     if (state.status !== 'starting' && slowNotice !== null) { slowNotice.close(); slowNotice = null }
     if (state.status !== 'starting' && slowTimer !== null) { clearTimeout(slowTimer); slowTimer = null }
-    if (state.status === 'ready') { clearTimers(); hostRetries = 0 }
+    if (state.status === 'ready') { clearTimers(); hostRetries = 0; if (state.url !== null) startActivityPolling(state.url) }
+    else if (state.status !== 'starting') stopActivityPolling()
+    if (state.status === 'ready' && !checkpointTaken && !safeMode) {
+      checkpointTaken = true
+      try { backupData(dataRoot); pruneBackups(dataRoot, 10); log('shell', 'auto checkpoint written') } catch (error) { log('shell', 'auto checkpoint failed: ' + String((error as Error).message)) }
+    }
     refreshTray()
     if (mainWindow === null || mainWindow.isDestroyed()) return
     mainWindow.webContents.send(IPC.stateEvent, state)
@@ -398,6 +448,10 @@ function startHost(profile: string): HostState {
   return started
 }
 
+function windowIcon(theme: 'dark' | 'light'): string {
+  return join(__dirname, '..', 'renderer', 'vendor', theme === 'dark' ? 'icon-dark.png' : 'icon.png')
+}
+
 function createWindow(): BrowserWindow {
   const theme = currentTheme()
   const chrome = windowChrome(theme)
@@ -409,7 +463,7 @@ function createWindow(): BrowserWindow {
     show: false,
     title: 'DSH SilentEra',
     backgroundColor: chrome.backgroundColor,
-    ...(process.platform !== 'darwin' ? { icon: join(__dirname, '..', 'renderer', 'vendor', 'icon.png') } : {}),
+    ...(process.platform !== 'darwin' ? { icon: windowIcon(theme) } : {}),
     // Ported from main.js:9176: a hidden title bar with the native overlay keeps
     // the OS window controls while letting our own header own the strip below them.
     ...(process.platform === 'win32'
@@ -490,7 +544,7 @@ function openControls(page: 'general' | 'terminal' | 'profiles' | 'recovery' | '
     show: false,
     title: 'DSH SilentEra',
     backgroundColor: chrome.backgroundColor,
-    ...(process.platform !== 'darwin' ? { icon: join(__dirname, '..', 'renderer', 'vendor', 'icon.png') } : {}),
+    ...(process.platform !== 'darwin' ? { icon: windowIcon(theme) } : {}),
     ...(process.platform === 'win32'
       ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { height: 40, color: chrome.captionColor, symbolColor: chrome.symbolColor } }
       : process.platform === 'darwin'
@@ -656,18 +710,32 @@ function registerIpc(): void {
     if (target === null) return null
     if (target === dataRoot) return null
     // Migrate the authored data root (profiles without node_modules, backups excluded).
+    const skip = /(^|\/)(node_modules|logs|updates|tmp|diagnostics|backups)(\/|$)/u
+    let before: Set<string> | null = null
     try {
+      before = new Set(existsSync(target) ? readdirSync(target) : [])
+      let bytes = 0
+      const walk = (dir: string): void => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const path = join(dir, entry.name)
+          if (skip.test(path.replace(/\\/gu, '/'))) continue
+          if (entry.isDirectory()) walk(path)
+          else if (entry.isFile()) bytes += statSync(path).size
+        }
+      }
+      walk(dataRoot)
+      const fsInfo = statfsSync(target)
+      const free = fsInfo.bavail * fsInfo.bsize
+      if (free < bytes + 64 * 1024 * 1024) throw new Error(tr(locale, `目标磁盘空间不足（需要约 ${Math.ceil(bytes / 1048576)} MB）`, `Not enough disk space (needs ~${Math.ceil(bytes / 1048576)} MB)`))
       cpSync(dataRoot, target, {
         recursive: true,
-        filter: (source) => {
-          const p = source.replace(/\\/gu, '/')
-          if (/(^|\/)(node_modules|logs|updates|tmp|diagnostics|backups)(\/|$)/u.test(p)) return false
-          return true
-        },
+        filter: (source) => !skip.test(source.replace(/\\/gu, '/')),
       })
       log('shell', 'data migrated ' + dataRoot + ' -> ' + target)
     } catch (error) {
       log('shell', 'data migration failed: ' + String((error as Error).message))
+      // Roll back only the entries this migration created in the target directory.
+      try { if (before !== null) for (const name of readdirSync(target)) if (!before.has(name)) rmSync(join(target, name), { recursive: true, force: true }) } catch {}
       throw error
     }
     writePointer(target)
@@ -720,6 +788,19 @@ function registerIpc(): void {
   ipcMain.handle(IPC.exportDiagnostics, (event): string => {
     assertTrusted(event)
     return exportDiagnostics()
+  })
+  ipcMain.handle(IPC.recoveryCheck, (event) => {
+    assertTrusted(event)
+    const state = supervisor?.getState() ?? null
+    return runRecoveryChecks({ dataRoot, profile: currentProfile, hostStatus: state?.status ?? 'idle', hostError: state?.error ?? null, proxy: proxyProbe.configuration })
+  })
+  ipcMain.handle(IPC.repairProfile, (event): string => {
+    assertTrusted(event)
+    const latest = listBackups(dataRoot)[0]
+    if (latest === undefined) throw new Error(tr(locale, '没有可用的快照', 'No snapshot available'))
+    const safety = restoreBackup(dataRoot, latest.path)
+    startHost(currentProfile)
+    return safety
   })
   ipcMain.handle(IPC.relaunchSafeMode, (event, next: unknown): void => {
     assertTrusted(event)
@@ -871,6 +952,14 @@ function registerIpc(): void {
  * repository tree, then temp: an elevated or restricted launcher can be denied
  * mkdir in the user profile, and a hard failure here kills the whole app at load.
  */
+function resolveSafeElectronDataDir(): string {
+  const candidates = [join(app.getAppPath(), '.electron-safe'), join(resolveDataRoot(), 'safe-electron'), join(tmpdir(), 'dsh-silentera-safe')]
+  for (const candidate of candidates) {
+    try { mkdirSync(candidate, { recursive: true }); return candidate } catch { /* next */ }
+  }
+  return join(tmpdir(), 'dsh-silentera-safe')
+}
+
 function resolveElectronDataDir(): string {
   const candidates = [join(homedir(), '.dsh-silentera', 'electron'), join(app.getAppPath(), '.electron-data'), join(tmpdir(), 'dsh-silentera-electron')]
   for (const candidate of candidates) {

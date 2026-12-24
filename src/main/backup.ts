@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
@@ -89,4 +89,16 @@ export function restoreBackup(dataRoot: string, snapshotPath: string): string {
     if (existsSync(source)) copyFileSync(source, join(dataRoot, file))
   }
   return safety
+}
+/** Keep the newest `keep` snapshots, drop the rest (auto checkpoints accumulate). */
+export function pruneBackups(dataRoot: string, keep: number): number {
+  const dir = join(dataRoot, 'backups')
+  if (!existsSync(dir)) return 0
+  const names = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort().reverse()
+  let removed = 0
+  for (const name of names.slice(keep)) {
+    rmSync(join(dir, name), { recursive: true, force: true })
+    removed += 1
+  }
+  return removed
 }

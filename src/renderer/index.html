@@ -68,14 +68,16 @@
   }
 
   // ── 6-step onboarding (mirrors dsh-desktop-next: Welcome / Market / Remote / Computer Use / Browser access / Recovery)
+  let uiLang = 'zh'
+  const L = (zh, en) => (uiLang === 'en' ? en : zh)
   const choices = { market: 'official', remoteControl: false, computerUse: false, browserAccess: false, networkExposure: 'loopback' }
   const steps = [
-    { title: '欢迎使用 DSH SilentEra', body: '基于官方 @deepseek-ai/dsh 内核。几步选择常用功能，就可以开始。', render: () => '<p>应用图标：官方 DeepSeek 标识。之后所有设置都在窗口里随时可改。</p>' },
-    { title: '插件市场', body: '浏览和安装社区/官方插件。也可以先不开启，以后在插件页调整。', render: () => opt('market', 'official', '官方插件市场', '内核自带的插件市场（推荐）') + opt('market', 'off', '暂不开启', '以后可在插件页开启') },
-    { title: '远程控制', body: '通过 Agents Anywhere 从手机/平板继续对话，属于云端中转能力。本版本不包含中转站，此步仅作说明，不会启用任何东西。', render: () => '<p>（本版本未包含远程控制）</p>' },
-    { title: 'Computer Use', body: '让 AI 查看屏幕并操作鼠标键盘。属于官方「自动电脑操作」实验插件，可在官方 插件 → 实验性插件 页开启；此步仅作说明。', render: () => '<p>（在官方插件页开启）</p>' },
-    { title: '浏览器访问', body: '允许在浏览器中打开当前 Profile，并选择可访问的设备范围。', render: () => opt('browserAccess', true, '允许浏览器访问', '开启后可用手机/另一台电脑打开当前 Profile') + opt('browserAccess', false, '不开启（仅桌面）', '保持仅本机可用') + (choices.browserAccess ? opt('networkExposure', 'loopback', '仅本机', '只有这台电脑能连接') + opt('networkExposure', 'lan', '局域网（Beta）', '同一局域网的其他设备可连接，使用自签 HTTPS 证书') : '') },
-    { title: '恢复模式', body: '恢复助手用于 Profile 无法启动时排查问题；平时可在 设置 → SilentEra → 快照 里创建/恢复安全快照。', render: () => '<p>点击「完成」结束引导。</p>' },
+    { title: ['欢迎使用 DSH SilentEra', 'Welcome to DSH SilentEra'], body: ['基于官方 @deepseek-ai/dsh 内核。几步选择常用功能，就可以开始。', 'Built on the official @deepseek-ai/dsh kernel. A few choices and you are ready.'], render: () => '<p>' + L('应用图标：官方 DeepSeek 标识。之后所有设置都在窗口里随时可改。', 'App icon: the official DeepSeek mark. Everything can be changed later in the window.') + '</p>' },
+    { title: ['插件市场', 'Plugin market'], body: ['浏览和安装社区/官方插件。也可以先不开启，以后在插件页调整。', 'Browse and install community/official plugins. You can also leave it off and change it later in Plugins.'], render: () => opt('market', 'official', L('官方插件市场', 'Official plugin market'), L('内核自带的插件市场（推荐）', 'Built into the kernel (recommended)')) + opt('market', 'off', L('暂不开启', 'Leave it off'), L('以后可在插件页开启', 'Can be enabled later in Plugins')) },
+    { title: ['远程控制', 'Remote control'], body: ['通过 Agents Anywhere 从手机/平板继续对话，属于云端中转能力。本版本不包含中转站，此步仅作说明，不会启用任何东西。', 'Agents Anywhere lets you continue on a phone/tablet; it needs a cloud relay. This build has no relay, so this step is informational only.'], render: () => '<p>' + L('（本版本未包含远程控制）', '(Remote control is not included in this build)') + '</p>' },
+    { title: ['Computer Use', 'Computer Use'], body: ['让 AI 查看屏幕并操作鼠标键盘。属于官方「自动电脑操作」实验插件，可在官方 插件 → 实验性插件 页开启；此步仅作说明。', 'Let the AI see the screen and drive mouse/keyboard. It is an official experimental plugin under Plugins → Experimental plugins; this step is informational.'], render: () => '<p>' + L('（在官方插件页开启）', '(Enable it on the official Plugins page)') + '</p>' },
+    { title: ['浏览器访问', 'Browser access'], body: ['允许在浏览器中打开当前 Profile，并选择可访问的设备范围。', 'Allow opening the current Profile in a browser and choose which devices may reach it.'], render: () => opt('browserAccess', true, L('允许浏览器访问', 'Allow browser access'), L('开启后可用手机/另一台电脑打开当前 Profile', 'Allows a phone or another computer to open this Profile')) + opt('browserAccess', false, L('不开启（仅桌面）', 'Off (desktop only)'), L('保持仅本机可用', 'Keeps this computer-only')) + (choices.browserAccess ? opt('networkExposure', 'loopback', L('仅本机', 'This computer only'), L('只有这台电脑能连接', 'Only this computer can connect')) + opt('networkExposure', 'lan', L('局域网（Beta）', 'Local network (Beta)'), L('同一局域网的其他设备可连接，使用自签 HTTPS 证书', 'Other devices on the LAN can connect using a self-signed HTTPS certificate')) : '') },
+    { title: ['恢复模式', 'Recovery'], body: ['恢复助手用于 Profile 无法启动时排查问题；平时可在 设置 → SilentEra → 快照 里创建/恢复安全快照。', 'The recovery assistant helps when a Profile fails to start; snapshots can be created/restored under Settings → SilentEra → Snapshots.'], render: () => '<p>' + L('点击「完成」结束引导。', 'Press “Finish” to end the setup.') + '</p>' },
   ]
   let step = 0
   const el = (id) => document.getElementById(id)
@@ -87,9 +89,11 @@
     const s = steps[step]
     el('ob-count').textContent = (step + 1) + ' / ' + steps.length
     el('ob-bar').innerHTML = steps.map((_, i) => '<i class="' + (i <= step ? 'on' : '') + '"></i>').join('')
-    el('ob-body').innerHTML = '<h2>' + s.title + '</h2><p>' + s.body + '</p>' + (s.render ? s.render() : '')
+    el('ob-body').innerHTML = '<h2>' + L(s.title[0], s.title[1]) + '</h2><p>' + L(s.body[0], s.body[1]) + '</p>' + (s.render ? s.render() : '')
     el('ob-back').style.visibility = step === 0 ? 'hidden' : 'visible'
-    el('ob-next').textContent = step === steps.length - 1 ? '完成' : '下一步'
+    el('ob-back').textContent = L('上一步', 'Back')
+    el('ob-skip').textContent = L('跳过', 'Skip')
+    el('ob-next').textContent = step === steps.length - 1 ? L('完成', 'Finish') : L('下一步', 'Next')
     for (const row of el('ob-body').querySelectorAll('.ob-opt')) {
       row.addEventListener('click', () => {
         const key = row.getAttribute('data-key')
@@ -109,6 +113,8 @@
   el('ob-skip').addEventListener('click', () => void finish(true))
 
   if (window.deck) {
+    window.deck.locale?.().then((l) => { if (l === 'en' || l === 'zh') { uiLang = l; document.documentElement.lang = l === 'en' ? 'en' : 'zh-CN'; if (el('onboard').classList.contains('show')) renderStep() } }).catch(() => {})
+    window.deck.onLocale?.((l) => { if (l === 'en' || l === 'zh') { uiLang = l; if (el('onboard').classList.contains('show')) renderStep() } })
     Promise.resolve(window.deck.onboarding?.()).then((value) => {
       if (value && value.required) { el('onboard').classList.add('show'); renderStep() }
     }).catch(() => {})

@@ -60,7 +60,38 @@ export function parseRegQuery(out: string): SystemProxyProbe {
   return { configuration: 'configured', ...(http ? { http } : {}), ...(https ? { https } : {}), ...(socks ? { socks } : {}), ...(pacUrl ? { pacUrl } : {}), ...(noProxy ? { noProxy } : {}) }
 }
 
-/** Reads the OS proxy configuration (Windows registry / macOS scutil); never throws. */
+function gs(args: string[]): string {
+  return execFileSync('gsettings', ['get', ...args], { encoding: 'utf8', timeout: 1500 }).trim()
+}
+
+function unquote(value: string): string {
+  return value.replace(/^['"]|['"]$/gu, '').trim()
+}
+
+/** Linux desktop proxy (GNOME gsettings): mode manual/auto + http/https/socks + ignore-hosts. */
+export function probeGsettings(): SystemProxyProbe {
+  try {
+    const mode = unquote(gs(['org.gnome.system.proxy', 'mode']))
+    if (mode === 'none') return { configuration: 'none' }
+    const host = (schema: string): string => unquote(gs([schema, 'host']))
+    const port = (schema: string): string => unquote(gs([schema, 'port']))
+    const httpHost = host('org.gnome.system.proxy.http')
+    const httpsHost = host('org.gnome.system.proxy.https')
+    const socksHost = host('org.gnome.system.proxy.socks')
+    const ignore = gs(['org.gnome.system.proxy', 'ignore-hosts'])
+    const noProxy = (ignore.match(/'[^']*'/gu) ?? []).map((s) => unquote(s)).join(',') || undefined
+    if (mode !== 'manual') return { configuration: 'configured', ...(noProxy ? { noProxy } : {}) }
+    const http = httpHost ? `http://${httpHost}:${port('org.gnome.system.proxy.http') || '8080'}` : undefined
+    const https = httpsHost ? `http://${httpsHost}:${port('org.gnome.system.proxy.https') || '8080'}` : undefined
+    const socks = socksHost ? `socks5://${socksHost}:${port('org.gnome.system.proxy.socks') || '1080'}` : undefined
+    if (!http && !https && !socks) return { configuration: 'unknown' }
+    return { configuration: 'configured', ...(http ? { http } : {}), ...(https ? { https } : {}), ...(socks ? { socks } : {}), ...(noProxy ? { noProxy } : {}) }
+  } catch {
+    return { configuration: 'unknown' }
+  }
+}
+
+/** Reads the OS proxy configuration (Windows registry / macOS scutil / Linux gsettings); never throws. */
 export function probeSystemProxy(platform: NodeJS.Platform = process.platform): SystemProxyProbe {
   try {
     if (platform === 'darwin') {
@@ -71,6 +102,7 @@ export function probeSystemProxy(platform: NodeJS.Platform = process.platform): 
       const out = execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'], { encoding: 'utf8', timeout: 1500, windowsHide: true })
       return parseRegQuery(out)
     }
+    if (platform === 'linux') return probeGsettings()
   } catch (error) {
     log('proxy', 'probe failed: ' + String((error as Error).message))
   }
