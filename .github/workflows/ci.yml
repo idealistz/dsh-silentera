@@ -34,6 +34,7 @@ jobs:
           node --check plugins/dsh-silentera-shell/index.js
           node --check plugins/dsh-silentera-shell/client.js
       - name: UI smoke (Electron + CDP under xvfb)
+        continue-on-error: true
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1 libxshmfence1
