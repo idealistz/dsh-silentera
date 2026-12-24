@@ -1,6 +1,6 @@
 {
   "name": "dsh-silentera",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "private": true,
   "description": "Independent desktop shell for the DeepSeek Harness plugin core (Electron + official @deepseek-ai/dsh packages).",
   "license": "MIT",
@@ -36,5 +36,7 @@
   },
   "dshSilentEra": {
     "hostBin": "F:/00.project/01-DSH-DEKTOP/node_modules/@deepseek-ai/dsh/lib/bin.js"
-  }
+  },
+  "author": "SilentEra <dev@silentera.local>",
+  "homepage": "https://github.com/idealistz/dsh-silentera"
 }
